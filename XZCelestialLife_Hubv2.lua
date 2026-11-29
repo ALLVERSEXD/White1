@@ -14495,69 +14495,6 @@ Callback = function()
     end
 end,})
 
-g.create_ui_element("Input", Vehicle_Section, {
-Name = "Teleport Car To Player (YS)",
-PlaceholderText = "user or display...",
-Flag = "TP_Car_To_Player_Input_UI",
-Callback = function(split)
-    local Vehicle = g.get_vehicle()
-    if not Vehicle then g.notify("Error", "You do not have a vehicle spawned, spawn one and try again!", 5); return end
-    local Goto_Player = g.findplr(split)
-    if not Goto_Player then g.notify("Error", "Target player not found / does not exist / or has left the game.", 6); return end
-    local Old_CFrame_TP_Car = g.Character:FindFirstChild("HumanoidRootPart").CFrame
-    if Goto_Player and Goto_Player.Character and Goto_Player.Character:FindFirstChildWhichIsA("Humanoid") then
-        local Target_Char = Goto_Player.Character or g.get_char(Goto_Player)
-        if not Target_Char then return end
-        local Target_CFrame = Target_Char and Target_Char:GetPivot() * CFrame.new(0, 5, 0)
-        local myVehicle = nil
-
-        for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
-            if v:IsA("Model") and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
-                if v:FindFirstChild("VehicleSeat") then
-                    myVehicle = v
-                    break
-                end
-            end
-        end
-
-        if not myVehicle then g.notify("Error", "No owned vehicle found.", 5); return end
-        local seat = myVehicle:FindFirstChild("VehicleSeat")
-        if seat and g.Humanoid then
-            g.Character:PivotTo(seat.CFrame)
-            fw(0.2)
-            seat:Sit(g.Humanoid)
-        end
-        fw(0.1)
-        myVehicle:PivotTo(Target_CFrame)
-        fw(0.3)
-        if g.Humanoid.Sit then
-            g.Humanoid:ChangeState(3)
-            fw(0.2)
-            g.HumanoidRootPart.CFrame = Old_CFrame_TP_Car
-        else
-            g.HumanoidRootPart.CFrame = Old_CFrame_TP_Car
-        end
-
-        g.notify("Success", "Teleported vehicle to target player: " .. tostring(Goto_Player), 5)
-    end
-end}, "TP_Car_To_Player_Input_UI")
-
-g.create_ui_element("Input", Vehicle_Section, {
-Name = "Steal Car (YS)",
-PlaceholderText = "user or display...",
-Flag = "Steal_Car_Input_UI",
-Callback = function(split)
-    local take_vehicle_target_plr = g.findplr(split)
-    if not take_vehicle_target_plr then g.notify("Error", "That Player does not exist, or has left the game.", 7); return end
-    local plrs_spawned_vehicle = g.get_other_vehicle(take_vehicle_target_plr)
-    if not plrs_spawned_vehicle then g.notify("Error", "That Player does not have a Vehicle spawned.", 6); return end
-    if g.Character and g.Character.Parent and g.Character:FindFirstChild("HumanoidRootPart") then
-        g.Character:PivotTo(plrs_spawned_vehicle:GetPivot() + Vector3.new(0, 3, 0))
-    end
-    fw(0.2)
-    g.steal_car_functionality(take_vehicle_target_plr)
-end}, "Steal_Car_Input_UI")
-
 g.create_ui_element("Toggle", Vehicle_Section, {
 Name = "Vehicle ESP",
 Default = g.vehicle_esp_enabled or false,
@@ -14710,154 +14647,6 @@ Callback = function()
     g.tools_menu_for_life_together_flames_hub()
 end,})
 
-g.create_ui_element("Input", Players_Section, {
-Name = "Bring Player (YS)",
-PlaceholderText = "user or display...",
-Flag = "Bring_Player_Input_UI",
-Callback = function(split)
-    local target = g.findplr(split)
-    if not target then g.notify("Error", "Target not found.", 5); return end
-    if g.Not_Ever_Sitting then g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5); return end
-    local function wait_for_bus(timeout)
-        local t = 0
-        while t < timeout do
-            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
-                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
-                    return v
-                end
-            end
-            fw(0.2)
-            t = t + 0.2
-        end
-        return nil
-    end
-
-    local Vehicle = g.get_vehicle()
-    if not Vehicle or Vehicle.Name ~= "SchoolBus" then
-        g.spawn_any_vehicle("SchoolBus")
-        fw(0.5)
-        Vehicle = wait_for_bus(5)
-    end
-
-    if Vehicle and Vehicle.Name == "SchoolBus" then
-        g.vehicle_bring_player(target)
-        g.notify("Success", "Bringing player: " .. target.Name, 3)
-    else
-        g.notify("Error", "Failed to spawn/find SchoolBus.", 3)
-    end
-end}, "Bring_Player_Input_UI")
-
-g.create_ui_element("Input", Players_Section, {
-Name = "Kill Player (YS)",
-PlaceholderText = "user or display...",
-Flag = "Kill_Player_Input_UI",
-Callback = function(split)
-    local target = g.findplr(split)
-    if not target then g.notify("Error", "Target not found.", 5); return end
-    if g.Not_Ever_Sitting then g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5); return end
-    local function wait_for_bus(timeout)
-        local t = 0
-        while t < timeout do
-            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
-                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
-                    return v
-                end
-            end
-            fw(0.2)
-            t = t + 0.2
-        end
-        return nil
-    end
-
-    local Vehicle = g.get_vehicle()
-    if not Vehicle or Vehicle.Name ~= "SchoolBus" then
-        g.spawn_any_vehicle("SchoolBus")
-        fw(0.5)
-        Vehicle = wait_for_bus(5)
-    end
-
-    if Vehicle and Vehicle.Name == "SchoolBus" then
-        g.vehicle_kill_player(target)
-        g.notify("Success", "Killing player: "..tostring(target.Name), 3)
-    else
-        g.notify("Error", "Failed to spawn/find SchoolBus.", 3)
-    end
-end}, "Kill_Player_Input_UI")
-
-g.create_ui_element("Input", Players_Section, {
-Name = "Void Player (YS)",
-PlaceholderText = "user or display...",
-Flag = "Void_Player_Input_UI",
-Callback = function(split)
-    local target = g.findplr(split)
-    if not target then g.notify("Error", "Target Player not found.", 5); return end
-    if g.Not_Ever_Sitting then g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5); return end
-    local function wait_for_bus(timeout)
-        local t = 0
-        while t < timeout do
-            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
-                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
-                    return v
-                end
-            end
-            fw(0.2)
-            t = t + 0.2
-        end
-        return nil
-    end
-
-    local Vehicle = g.get_vehicle()
-    if not Vehicle or Vehicle.Name ~= "SchoolBus" then
-        g.spawn_any_vehicle("SchoolBus")
-        fw(0.5)
-        Vehicle = wait_for_bus(5)
-    end
-
-    if Vehicle and Vehicle.Name == "SchoolBus" then
-        g.vehicle_void_player(target)
-        g.notify("Success", "Sending player to the Void | player: " .. target.Name, 3)
-    else
-        g.notify("Error", "Failed to spawn/find SchoolBus.", 3)
-    end
-end}, "Void_Player_Input_UI")
-
-g.create_ui_element("Input", Players_Section, {
-Name = "Skydive Player (YS)",
-PlaceholderText = "user or display...",
-Flag = "Skydive_Player_Input_UI",
-Callback = function(split)
-    local target = g.findplr(split)
-    if not target then g.notify("Error", "Target not found.", 5); return end
-    if g.Not_Ever_Sitting then g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5); return end
-    local function wait_for_bus(timeout)
-        local t = 0
-        while t < timeout do
-            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
-                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
-                    return v
-                end
-            end
-            fw(0.2)
-            t = t + 0.2
-        end
-        return nil
-    end
-
-    local Vehicle = g.get_vehicle()
-    if not Vehicle or Vehicle.Name ~= "SchoolBus" then
-        g.spawn_any_vehicle("SchoolBus")
-        fw(0.5)
-        Vehicle = wait_for_bus(5)
-    end
-
-    if Vehicle and Vehicle.Name == "SchoolBus" then
-        g.vehicle_skydive_player(target)
-        g.notify("Success", "Skydiving player: " .. target.Name, 3)
-    else
-        g.notify("Error", "Failed to spawn/find SchoolBus.", 3)
-    end
-end}, "Skydive_Player_Input_UI")
-
 g.RocketLauncher_Target = g.RocketLauncher_Target or nil
 g.RocketLauncher_Enabled = g.RocketLauncher_Enabled or false
 g.RocketLauncher_Conn = g.RocketLauncher_Conn or nil
@@ -14978,6 +14767,213 @@ g.toggle_rocket_launcher = g.toggle_rocket_launcher or function(state, query)
 		end
 	end)
 end
+
+g.ys_target_query = g.ys_target_query or ""
+
+local function ys_resolve_target(overrideInput)
+    local raw = overrideInput
+    if raw == nil or tostring(raw) == "" then
+        raw = g.ys_target_query
+    end
+    if not raw or tostring(raw) == "" then
+        return nil
+    end
+    return g.findplr and g.findplr(tostring(raw)) or nil
+end
+
+local function ys_ensure_schoolbus()
+    if g.Not_Ever_Sitting then
+        g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5)
+        return nil
+    end
+
+    local function wait_for_bus(timeout)
+        local t = 0
+        while t < timeout do
+            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
+                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
+                    return v
+                end
+            end
+            fw(0.2)
+            t = t + 0.2
+        end
+        return nil
+    end
+
+    local vehicle = g.get_vehicle and g.get_vehicle()
+    if not vehicle or vehicle.Name ~= "SchoolBus" then
+        if g.spawn_any_vehicle then
+            g.spawn_any_vehicle("SchoolBus")
+        end
+        fw(0.5)
+        vehicle = wait_for_bus(5)
+    end
+
+    if vehicle and vehicle.Name == "SchoolBus" then
+        return vehicle
+    end
+    return nil
+end
+
+g.create_ui_element("Input", Players_Section, {
+    Name = "Target Player (YS)",
+    PlaceholderText = "user or display...",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Flag = "YS_Target_Player_Input_UI",
+    Callback = function(txt)
+        g.ys_target_query = txt or ""
+    end
+}, "YS_Target_Player_Input_UI")
+
+g.create_ui_element("Button", Players_Section, {
+    Name = "Bring Player (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local target = ys_resolve_target()
+        if not target then g.notify("Error", "Target not found.", 5); return end
+        local bus = ys_ensure_schoolbus()
+        if not bus then g.notify("Error", "Failed to spawn/find SchoolBus.", 3); return end
+        if g.vehicle_bring_player then
+            g.vehicle_bring_player(target)
+            g.notify("Success", "Bringing player: " .. target.Name, 3)
+        end
+    end
+}, "Bring_Player_YS_UI")
+
+g.create_ui_element("Button", Players_Section, {
+    Name = "Kill Player (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local target = ys_resolve_target()
+        if not target then g.notify("Error", "Target not found.", 5); return end
+        local bus = ys_ensure_schoolbus()
+        if not bus then g.notify("Error", "Failed to spawn/find SchoolBus.", 3); return end
+        if g.vehicle_kill_player then
+            g.vehicle_kill_player(target)
+            g.notify("Success", "Killing player: " .. tostring(target.Name), 3)
+        end
+    end
+}, "Kill_Player_YS_UI")
+
+g.create_ui_element("Button", Players_Section, {
+    Name = "Void Player (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local target = ys_resolve_target()
+        if not target then g.notify("Error", "Target Player not found.", 5); return end
+        local bus = ys_ensure_schoolbus()
+        if not bus then g.notify("Error", "Failed to spawn/find SchoolBus.", 3); return end
+        if g.vehicle_void_player then
+            g.vehicle_void_player(target)
+            g.notify("Success", "Sending player to the Void | player: " .. target.Name, 3)
+        end
+    end
+}, "Void_Player_YS_UI")
+
+g.create_ui_element("Button", Players_Section, {
+    Name = "Skydive Player (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local target = ys_resolve_target()
+        if not target then g.notify("Error", "Target not found.", 5); return end
+        local bus = ys_ensure_schoolbus()
+        if not bus then g.notify("Error", "Failed to spawn/find SchoolBus.", 3); return end
+        if g.vehicle_skydive_player then
+            g.vehicle_skydive_player(target)
+            g.notify("Success", "Skydiving player: " .. target.Name, 3)
+        end
+    end
+}, "Skydive_Player_YS_UI")
+
+g.create_ui_element("Button", Vehicle_Section, {
+    Name = "Teleport Car To Player (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local vehicle = g.get_vehicle and g.get_vehicle()
+        if not vehicle then
+            g.notify("Error", "You do not have a vehicle spawned, spawn one and try again!", 5)
+            return
+        end
+
+        local gotoPlayer = ys_resolve_target()
+        if not gotoPlayer then
+            g.notify("Error", "Target player not found / does not exist / or has left the game.", 6)
+            return
+        end
+
+        local hrp = g.Character and g.Character:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        local oldCF = hrp.CFrame
+
+        if gotoPlayer.Character and gotoPlayer.Character:FindFirstChildWhichIsA("Humanoid") then
+            local targetChar = gotoPlayer.Character or (g.get_char and g.get_char(gotoPlayer))
+            if not targetChar then return end
+            local targetCF = targetChar:GetPivot() * CFrame.new(0, 5, 0)
+            local myVehicle = nil
+
+            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
+                if v:IsA("Model") and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
+                    if v:FindFirstChild("VehicleSeat") then
+                        myVehicle = v
+                        break
+                    end
+                end
+            end
+
+            if not myVehicle then
+                g.notify("Error", "No owned vehicle found.", 5)
+                return
+            end
+
+            local seat = myVehicle:FindFirstChild("VehicleSeat")
+            if seat and g.Humanoid then
+                g.Character:PivotTo(seat.CFrame)
+                fw(0.2)
+                seat:Sit(g.Humanoid)
+            end
+
+            fw(0.1)
+            myVehicle:PivotTo(targetCF)
+            fw(0.3)
+
+            if g.Humanoid and g.Humanoid.Sit then
+                g.Humanoid:ChangeState(3)
+                fw(0.2)
+            end
+            hrp.CFrame = oldCF
+
+            g.notify("Success", "Teleported vehicle to target player: " .. tostring(gotoPlayer), 5)
+        end
+    end
+}, "TP_Car_To_Player_YS_UI")
+
+g.create_ui_element("Button", Vehicle_Section, {
+    Name = "Steal Car (YS)",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local targetPlr = ys_resolve_target()
+        if not targetPlr then
+            g.notify("Error", "That Player does not exist, or has left the game.", 7)
+            return
+        end
+
+        local plrsVehicle = g.get_other_vehicle and g.get_other_vehicle(targetPlr)
+        if not plrsVehicle then
+            g.notify("Error", "That Player does not have a Vehicle spawned.", 6)
+            return
+        end
+
+        if g.Character and g.Character.Parent and g.Character:FindFirstChild("HumanoidRootPart") then
+            g.Character:PivotTo(plrsVehicle:GetPivot() + Vector3.new(0, 3, 0))
+        end
+
+        fw(0.2)
+        if g.steal_car_functionality then
+            g.steal_car_functionality(targetPlr)
+        end
+    end
+}, "Steal_Car_YS_UI")
 
 g.create_ui_element("Input", Players_Section, {
 Name = "Copy Avatar (YS)",
