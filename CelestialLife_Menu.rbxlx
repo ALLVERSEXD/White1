@@ -1,0 +1,2013 @@
+<roblox version="4"><Item class="Workspace" referent="RBX1"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX2"><Properties><string name="Name">Baseplate</string><CoordinateFrame name="CFrame"><X>0</X><Y>-8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>512</X><Y>16</Y><Z>512</Z></Vector3><Color3uint8 name="Color3uint8">4284255318</Color3uint8><token name="Material">1284</token><bool name="Anchored">true</bool></Properties></Item><Item class="SpawnLocation" referent="RBX3"><Properties><string name="Name">SpawnLocation</string><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Vector3 name="size"><X>10</X><Y>1</Y><Z>10</Z></Vector3><Color3uint8 name="Color3uint8">4288914085</Color3uint8><token name="Material">272</token><bool name="Anchored">true</bool></Properties></Item></Item><Item class="Lighting" referent="RBX4"><Properties><string name="Name">Lighting</string><string name="TimeOfDay">14:00:00</string><float name="Brightness">2</float><Color3 name="OutdoorAmbient"><R>0.5</R><G>0.5</G><B>0.5</B></Color3></Properties></Item><Item class="ReplicatedStorage" referent="RBX5"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX6"><Properties><string name="Name">MenuConfig</string><ProtectedString name="Source">-- MenuConfig (ModuleScript in ReplicatedStorage)
+-- Change these values to fit your game. Server and client both read this file.
+
+local Config = {}
+
+Config.Title = "CELESTIAL LIFE"
+Config.Subtitle = "City menu"
+Config.ToggleKey = Enum.KeyCode.RightShift
+
+-- Limits (the server enforces these)
+Config.MinWalkSpeed, Config.MaxWalkSpeed, Config.DefaultWalkSpeed = 8, 40, 16
+Config.MinJumpPower, Config.MaxJumpPower, Config.DefaultJumpPower = 30, 90, 50
+
+-- Set to false if your game already has its own houses
+Config.BuildSampleHouses = true
+Config.HouseCount = 6
+
+Config.Cars = {
+	{ id = "city", name = "City Car", speed = 55, turn = 2.2, size = Vector3.new(6, 1, 10) },
+	{ id = "sport", name = "Sports Car", speed = 85, turn = 2.4, size = Vector3.new(6, 1, 11) },
+	{ id = "truck", name = "Truck", speed = 42, turn = 1.7, size = Vector3.new(7, 1, 13) },
+}
+
+Config.Colors = {
+	{ name = "Violet", color = Color3.fromRGB(138, 92, 246) },
+	{ name = "Sky", color = Color3.fromRGB(56, 189, 248) },
+	{ name = "Rose", color = Color3.fromRGB(244, 63, 94) },
+	{ name = "Gold", color = Color3.fromRGB(245, 184, 46) },
+	{ name = "Mint", color = Color3.fromRGB(52, 211, 153) },
+	{ name = "White", color = Color3.fromRGB(240, 240, 245) },
+	{ name = "Black", color = Color3.fromRGB(30, 30, 36) },
+}
+
+Config.SkinTones = {
+	{ name = "Light", color = Color3.fromRGB(255, 219, 190) },
+	{ name = "Warm", color = Color3.fromRGB(234, 184, 146) },
+	{ name = "Tan", color = Color3.fromRGB(204, 142, 105) },
+	{ name = "Brown", color = Color3.fromRGB(150, 103, 74) },
+	{ name = "Deep", color = Color3.fromRGB(92, 62, 48) },
+}
+
+-- Phone messages are fixed text, so players cannot send unfiltered text
+Config.PhoneMessages = {
+	"Hi!",
+	"Come to my house!",
+	"Want to go for a drive?",
+	"Where are you?",
+	"Thank you!",
+	"See you later.",
+}
+
+-- Roblox default emote names
+Config.Emotes = { "wave", "point", "cheer", "laugh", "dance", "dance2", "dance3" }
+
+return Config
+</ProtectedString></Properties></Item><Item class="ModuleScript" referent="RBX7"><Properties><string name="Name">NovaMenuUI</string><ProtectedString name="Source">-- NovaMenuUI (ModuleScript in ReplicatedStorage)
+-- Small UI kit: window, side tabs, buttons, toggles, sliders, inputs, notices.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local UI = {}
+
+local THEME = {
+	bg = Color3.fromRGB(14, 12, 24),
+	panel = Color3.fromRGB(24, 21, 40),
+	card = Color3.fromRGB(34, 30, 56),
+	text = Color3.fromRGB(240, 238, 250),
+	dim = Color3.fromRGB(158, 150, 188),
+	accent = Color3.fromRGB(138, 92, 246),
+}
+
+local accented = {} -- { instance, property }
+
+local function make(className, props, parent)
+	local inst = Instance.new(className)
+	for key, value in pairs(props) do
+		inst[key] = value
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function corner(parent, radius)
+	make("UICorner", { CornerRadius = UDim.new(0, radius or 10) }, parent)
+end
+
+local function accent(inst, property)
+	inst[property] = THEME.accent
+	table.insert(accented, { inst, property })
+end
+
+local function tween(inst, props, seconds)
+	TweenService:Create(inst, TweenInfo.new(seconds or 0.18, Enum.EasingStyle.Quad), props):Play()
+end
+
+local function isPress(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function isMove(input)
+	return input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch
+end
+
+-- Follows one finger or the mouse from press to release
+local function track(handle, onStart, onMove)
+	handle.InputBegan:Connect(function(input)
+		if not isPress(input) then
+			return
+		end
+		onStart(input)
+		local moved, ended
+		moved = UserInputService.InputChanged:Connect(function(other)
+			if isMove(other) and (input.UserInputType ~= Enum.UserInputType.Touch or other == input) then
+				onMove(other)
+			end
+		end)
+		ended = UserInputService.InputEnded:Connect(function(other)
+			if other == input or (input.UserInputType == Enum.UserInputType.MouseButton1
+				and other.UserInputType == Enum.UserInputType.MouseButton1) then
+				moved:Disconnect()
+				ended:Disconnect()
+			end
+		end)
+	end)
+end
+
+local function draggable(handle, target)
+	local startInput, startPosition
+	track(handle, function(input)
+		startInput, startPosition = input.Position, target.Position
+	end, function(input)
+		local delta = input.Position - startInput
+		target.Position = UDim2.new(startPosition.X.Scale, startPosition.X.Offset + delta.X,
+			startPosition.Y.Scale, startPosition.Y.Offset + delta.Y)
+	end)
+end
+
+function UI.new(title, subtitle, toggleKey)
+	local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+	local gui = make("ScreenGui", {
+		Name = "NovaCityMenu", ResetOnSpawn = false, DisplayOrder = 20,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}, playerGui)
+
+	local window = { gui = gui, key = toggleKey, notices = true }
+
+	local main = make("Frame", {
+		Size = UDim2.fromOffset(560, 360), Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = THEME.bg, Active = true,
+	}, gui)
+	corner(main, 16)
+	local stroke = make("UIStroke", { Thickness = 1.5, Transparency = 0.2 }, main)
+	accent(stroke, "Color")
+	local scale = make("UIScale", {}, main)
+
+	local userScale = 1
+	local function fit()
+		local camera = workspace.CurrentCamera
+		if not camera then
+			return
+		end
+		local view = camera.ViewportSize
+		local best = math.min(1, (view.X - 16) / 560, (view.Y - 60) / 360)
+		scale.Scale = math.max(0.4, best) * userScale
+	end
+	fit()
+	if workspace.CurrentCamera then
+		workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
+
+	local top = make("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, Active = true }, main)
+	local mark = make("Frame", { Size = UDim2.fromOffset(6, 24), Position = UDim2.fromOffset(14, 12) }, top)
+	accent(mark, "BackgroundColor3")
+	corner(mark, 3)
+	make("TextLabel", {
+		Text = title, Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = THEME.text,
+		TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1,
+		Size = UDim2.new(1, -90, 0, 22), Position = UDim2.fromOffset(28, 7),
+	}, top)
+	make("TextLabel", {
+		Text = subtitle, Font = Enum.Font.Gotham, TextSize = 12, TextColor3 = THEME.dim,
+		TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1,
+		Size = UDim2.new(1, -90, 0, 14), Position = UDim2.fromOffset(28, 28),
+	}, top)
+	local close = make("TextButton", {
+		Text = "X", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = THEME.text,
+		BackgroundColor3 = THEME.card, Size = UDim2.fromOffset(30, 30), Position = UDim2.new(1, -40, 0, 9),
+	}, top)
+	corner(close, 8)
+	draggable(top, main)
+
+	local sidebar = make("ScrollingFrame", {
+		Size = UDim2.new(0, 128, 1, -58), Position = UDim2.fromOffset(10, 50),
+		BackgroundColor3 = THEME.panel, BorderSizePixel = 0, ScrollBarThickness = 2,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+	}, main)
+	corner(sidebar)
+	make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
+	make("UIPadding", {
+		PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+		PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 6),
+	}, sidebar)
+
+	local content = make("Frame", {
+		Size = UDim2.new(1, -156, 1, -58), Position = UDim2.fromOffset(146, 50),
+		BackgroundColor3 = THEME.panel, ClipsDescendants = true,
+	}, main)
+	corner(content)
+
+	local bubble = make("TextButton", {
+		Text = "MENU", Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.new(1, 1, 1),
+		Size = UDim2.fromOffset(54, 54), Position = UDim2.new(0, 12, 0.35, 0),
+	}, gui)
+	accent(bubble, "BackgroundColor3")
+	corner(bubble, 27)
+
+	local function toggle()
+		main.Visible = not main.Visible
+	end
+
+	local pressedAt
+	draggable(bubble, bubble)
+	bubble.InputBegan:Connect(function(input)
+		if isPress(input) then
+			pressedAt = bubble.Position
+		end
+	end)
+	bubble.Activated:Connect(function()
+		local p = bubble.Position
+		-- a drag should move the button, not open the menu
+		if pressedAt and math.abs(p.X.Offset - pressedAt.X.Offset) + math.abs(p.Y.Offset - pressedAt.Y.Offset) &gt; 8 then
+			return
+		end
+		toggle()
+	end)
+	close.Activated:Connect(toggle)
+	UserInputService.InputBegan:Connect(function(input, handled)
+		if not handled and input.KeyCode == window.key then
+			toggle()
+		end
+	end)
+
+	local toasts = make("Frame", {
+		Size = UDim2.new(0, 260, 1, -20), Position = UDim2.new(1, -270, 0, 10), BackgroundTransparency = 1,
+	}, gui)
+	make("UIListLayout", {
+		Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Bottom,
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	}, toasts)
+
+	function window:Notify(text, force)
+		if not self.notices and not force then
+			return
+		end
+		local label = make("TextLabel", {
+			Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextWrapped = true,
+			TextColor3 = THEME.text, BackgroundColor3 = THEME.card,
+			Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+		}, toasts)
+		corner(label)
+		make("UIPadding", {
+			PaddingTop = UDim.new(0, 10), PaddingBottom = UDim.new(0, 10),
+			PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+		}, label)
+		task.delay(4, function()
+			label:Destroy()
+		end)
+	end
+
+	-- Question with Accept / No buttons
+	function window:Ask(text, answer)
+		local box = make("Frame", {
+			Size = UDim2.fromOffset(280, 118), Position = UDim2.new(0.5, 0, 0, 20),
+			AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = THEME.card, ZIndex = 5,
+		}, gui)
+		corner(box, 14)
+		make("TextLabel", {
+			Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextWrapped = true,
+			TextColor3 = THEME.text, BackgroundTransparency = 1,
+			Size = UDim2.new(1, -20, 0, 58), Position = UDim2.fromOffset(10, 6),
+		}, box)
+		local done = false
+		local function finish(value)
+			if done then
+				return
+			end
+			done = true
+			box:Destroy()
+			answer(value)
+		end
+		for i, label in ipairs({ "Accept", "No" }) do
+			local b = make("TextButton", {
+				Text = label, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.new(1, 1, 1),
+				BackgroundColor3 = THEME.panel, Size = UDim2.new(0.5, -15, 0, 38),
+				Position = UDim2.new((i - 1) * 0.5, i == 1 and 10 or 5, 0, 70),
+			}, box)
+			corner(b)
+			if i == 1 then
+				accent(b, "BackgroundColor3")
+			end
+			b.Activated:Connect(function()
+				finish(i == 1)
+			end)
+		end
+		task.delay(25, function()
+			finish(false)
+		end)
+	end
+
+	function window:SetAccent(color)
+		THEME.accent = color
+		for _, entry in ipairs(accented) do
+			if entry[1].Parent then
+				if not entry[1]:GetAttribute("Off") then
+					entry[1][entry[2]] = color
+				end
+			end
+		end
+	end
+
+	function window:SetScale(value)
+		userScale = value
+		fit()
+	end
+
+	function window:ResetPosition()
+		main.Position = UDim2.fromScale(0.5, 0.5)
+		bubble.Position = UDim2.new(0, 12, 0.35, 0)
+	end
+
+	local tabs = {}
+	local order = 0
+
+	function window:Tab(name)
+		order = order + 1
+		local button = make("TextButton", {
+			Text = name, Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = THEME.dim,
+			BackgroundColor3 = THEME.card, BackgroundTransparency = 1, AutoButtonColor = false,
+			Size = UDim2.new(1, 0, 0, 32), LayoutOrder = order,
+		}, sidebar)
+		corner(button, 8)
+		local page = make("ScrollingFrame", {
+			Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y, Visible = false,
+		}, content)
+		make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, page)
+		make("UIPadding", {
+			PaddingTop = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8),
+			PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 10),
+		}, page)
+
+		local entry = { button = button, page = page }
+		table.insert(tabs, entry)
+		local function select()
+			for _, other in ipairs(tabs) do
+				local on = other == entry
+				other.page.Visible = on
+				other.button.TextColor3 = on and THEME.text or THEME.dim
+				tween(other.button, { BackgroundTransparency = on and 0 or 1 })
+			end
+		end
+		button.Activated:Connect(select)
+		if #tabs == 1 then
+			select()
+		end
+
+		local tab = { page = page }
+		local row = 0
+		local function nextRow()
+			row = row + 1
+			return row
+		end
+
+		local function card(height, parent)
+			local f = make("Frame", {
+				Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = THEME.card, LayoutOrder = nextRow(),
+			}, parent or page)
+			corner(f)
+			return f
+		end
+
+		local function textLabel(parent, text, props)
+			local base = {
+				Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = THEME.text,
+				TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1,
+			}
+			for k, v in pairs(props or {}) do
+				base[k] = v
+			end
+			return make("TextLabel", base, parent)
+		end
+
+		function tab:Section(text)
+			textLabel(page, string.upper(text), {
+				Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = THEME.dim,
+				Size = UDim2.new(1, 0, 0, 20), LayoutOrder = nextRow(),
+			})
+		end
+
+		function tab:Label(text)
+			local l = textLabel(page, text, {
+				TextSize = 13, TextColor3 = THEME.dim, TextWrapped = true,
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = nextRow(),
+			})
+			return l
+		end
+
+		function tab:Button(text, callback)
+			local b = make("TextButton", {
+				Text = text, Font = Enum.Font.GothamMedium, TextSize = 14, TextColor3 = THEME.text,
+				BackgroundColor3 = THEME.card, Size = UDim2.new(1, 0, 0, 38), LayoutOrder = nextRow(),
+			}, page)
+			corner(b)
+			b.Activated:Connect(function()
+				task.spawn(callback)
+			end)
+			return b
+		end
+
+		-- Several small buttons in a wrapping grid
+		function tab:Grid(items, callback)
+			local holder = make("Frame", {
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1, LayoutOrder = nextRow(),
+			}, page)
+			make("UIGridLayout", {
+				CellSize = UDim2.new(0.333, -4, 0, 34), CellPadding = UDim2.fromOffset(5, 5),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}, holder)
+			for index, item in ipairs(items) do
+				local b = make("TextButton", {
+					Text = type(item) == "table" and item.name or item, Font = Enum.Font.GothamMedium,
+					TextSize = 13, TextColor3 = THEME.text, BackgroundColor3 = THEME.card, LayoutOrder = index,
+					TextWrapped = true,
+				}, holder)
+				corner(b, 8)
+				if type(item) == "table" and item.color then
+					make("UIStroke", {
+						Color = item.color, Thickness = 2,
+						ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+					}, b)
+				end
+				b.Activated:Connect(function()
+					task.spawn(callback, index, item)
+				end)
+			end
+			return holder
+		end
+
+		function tab:Toggle(text, default, callback)
+			local f = card(40)
+			textLabel(f, text, { Size = UDim2.new(1, -76, 1, 0), Position = UDim2.fromOffset(12, 0) })
+			local switch = make("TextButton", {
+				Text = "", AutoButtonColor = false, Size = UDim2.fromOffset(46, 24),
+				Position = UDim2.new(1, -56, 0.5, -12), BackgroundColor3 = THEME.bg,
+			}, f)
+			corner(switch, 12)
+			local knob = make("Frame", {
+				Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = THEME.text,
+			}, switch)
+			corner(knob, 9)
+			table.insert(accented, { switch, "BackgroundColor3" })
+			local state = default and true or false
+			local function show()
+				switch:SetAttribute("Off", not state)
+				tween(switch, { BackgroundColor3 = state and THEME.accent or THEME.bg })
+				tween(knob, { Position = UDim2.fromOffset(state and 25 or 3, 3) })
+			end
+			show()
+			local control = {}
+			function control:Set(value, silent)
+				state = value and true or false
+				show()
+				if not silent then
+					task.spawn(callback, state)
+				end
+			end
+			switch.Activated:Connect(function()
+				control:Set(not state)
+			end)
+			return control
+		end
+
+		-- callback runs when the finger or mouse is released
+		function tab:Slider(text, low, high, default, step, callback)
+			local f = card(54)
+			local label = textLabel(f, "", { Size = UDim2.new(1, -24, 0, 24), Position = UDim2.fromOffset(12, 4) })
+			local bar = make("TextButton", {
+				Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+				Size = UDim2.new(1, -24, 0, 22), Position = UDim2.fromOffset(12, 28),
+			}, f)
+			local line = make("Frame", {
+				Size = UDim2.new(1, 0, 0, 6), Position = UDim2.new(0, 0, 0.5, -3), BackgroundColor3 = THEME.bg,
+			}, bar)
+			corner(line, 3)
+			local fill = make("Frame", { Size = UDim2.fromScale(0, 1) }, line)
+			accent(fill, "BackgroundColor3")
+			corner(fill, 3)
+			local value = default
+			local function show()
+				fill.Size = UDim2.fromScale((value - low) / (high - low), 1)
+				local shown = step &lt; 1 and string.format("%.2f", value) or tostring(math.floor(value + 0.5))
+				label.Text = text .. ":  " .. shown
+			end
+			show()
+			local function fromX(x)
+				local alpha = math.clamp((x - line.AbsolutePosition.X) / math.max(1, line.AbsoluteSize.X), 0, 1)
+				value = math.clamp(low + math.floor((high - low) * alpha / step + 0.5) * step, low, high)
+				show()
+			end
+			local control = {}
+			function control:Set(v, silent)
+				value = math.clamp(v, low, high)
+				show()
+				if not silent then
+					task.spawn(callback, value)
+				end
+			end
+			local active
+			track(bar, function(input)
+				active = input
+				page.ScrollingEnabled = false
+				fromX(input.Position.X)
+			end, function(input)
+				fromX(input.Position.X)
+			end)
+			UserInputService.InputEnded:Connect(function(input)
+				if active and (input == active or input.UserInputType == Enum.UserInputType.MouseButton1) then
+					active = nil
+					page.ScrollingEnabled = true
+					task.spawn(callback, value)
+				end
+			end)
+			return control
+		end
+
+		function tab:Input(placeholder, buttonText, callback)
+			local f = card(44)
+			local box = make("TextBox", {
+				Text = "", PlaceholderText = placeholder, Font = Enum.Font.Gotham, TextSize = 14,
+				TextColor3 = THEME.text, PlaceholderColor3 = THEME.dim, BackgroundColor3 = THEME.bg,
+				ClearTextOnFocus = false, Size = UDim2.new(1, -92, 0, 30), Position = UDim2.fromOffset(7, 7),
+			}, f)
+			corner(box, 8)
+			local b = make("TextButton", {
+				Text = buttonText, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = Color3.new(1, 1, 1),
+				Size = UDim2.fromOffset(72, 30), Position = UDim2.new(1, -79, 0, 7),
+			}, f)
+			accent(b, "BackgroundColor3")
+			corner(b, 8)
+			local function submit()
+				local text = box.Text
+				if text ~= "" then
+					task.spawn(callback, text, box)
+				end
+			end
+			b.Activated:Connect(submit)
+			box.FocusLost:Connect(function(enter)
+				if enter then
+					submit()
+				end
+			end)
+			return box
+		end
+
+		-- Empty container for lists that get rebuilt
+		function tab:List()
+			local holder = make("Frame", {
+				Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1, LayoutOrder = nextRow(),
+			}, page)
+			make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, holder)
+			local list = {}
+			function list:Clear()
+				for _, child in ipairs(holder:GetChildren()) do
+					if child:IsA("GuiObject") then
+						child:Destroy()
+					end
+				end
+			end
+			function list:Row(text, buttons)
+				local f = card(40, holder)
+				textLabel(f, text, {
+					TextSize = 13, TextTruncate = Enum.TextTruncate.AtEnd,
+					Size = UDim2.new(1, -(#buttons * 68) - 16, 1, 0), Position = UDim2.fromOffset(10, 0),
+				})
+				for i, spec in ipairs(buttons) do
+					local b = make("TextButton", {
+						Text = spec[1], Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = THEME.text,
+						BackgroundColor3 = THEME.bg, Size = UDim2.fromOffset(62, 28),
+						Position = UDim2.new(1, -(#buttons - i + 1) * 68, 0, 6),
+					}, f)
+					corner(b, 8)
+					b.Activated:Connect(function()
+						task.spawn(spec[2])
+					end)
+				end
+			end
+			return list
+		end
+
+		return tab
+	end
+
+	return window
+end
+
+return UI
+</ProtectedString></Properties></Item></Item><Item class="ServerScriptService" referent="RBX8"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX9"><Properties><string name="Name">MenuServer</string><ProtectedString name="Source">-- MenuServer (Script in ServerScriptService)
+-- Every menu request is checked here. The client only asks; the server decides.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+
+local Config = require(ReplicatedStorage:WaitForChild("MenuConfig"))
+
+local remotes = Instance.new("Folder")
+remotes.Name = "MenuRemotes"
+
+local actionRemote = Instance.new("RemoteFunction")
+actionRemote.Name = "Action"
+actionRemote.Parent = remotes
+
+local eventRemote = Instance.new("RemoteEvent")
+eventRemote.Name = "Event"
+eventRemote.Parent = remotes
+
+remotes.Parent = ReplicatedStorage
+
+local carFolder = Instance.new("Folder")
+carFolder.Name = "MenuCars"
+carFolder.Parent = workspace
+
+local data = {} -- [player] = state
+local houses = {} -- [index] = house
+
+---------------------------------------------------------------- helpers
+local function getState(player)
+	local s = data[player]
+	if not s then
+		s = {
+			tokens = 12, last = os.clock(), cooldowns = {},
+			speed = Config.DefaultWalkSpeed, jump = Config.DefaultJumpPower,
+			allowRequests = true, requests = {},
+		}
+		data[player] = s
+	end
+	return s
+end
+
+-- General rate limit: bursts of 12, then 5 requests per second
+local function allowed(player)
+	local s = getState(player)
+	local now = os.clock()
+	s.tokens = math.min(12, s.tokens + (now - s.last) * 5)
+	s.last = now
+	if s.tokens &lt; 1 then
+		return false
+	end
+	s.tokens = s.tokens - 1
+	return true
+end
+
+local function cooldown(player, key, seconds)
+	local s = getState(player)
+	local now = os.clock()
+	if s.cooldowns[key] and now - s.cooldowns[key] &lt; seconds then
+		return false
+	end
+	s.cooldowns[key] = now
+	return true
+end
+
+local function number(value, low, high)
+	if type(value) ~= "number" or value ~= value then
+		return nil
+	end
+	return math.clamp(value, low, high)
+end
+
+local function listItem(list, index)
+	if type(index) ~= "number" then
+		return nil
+	end
+	return list[index]
+end
+
+local function character(player)
+	local char = player.Character
+	if not char then
+		return nil
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not root or hum.Health &lt;= 0 then
+		return nil
+	end
+	return char, hum, root
+end
+
+local function otherPlayer(player, userId)
+	if type(userId) ~= "number" then
+		return nil
+	end
+	local target = Players:GetPlayerByUserId(userId)
+	if target == player then
+		return nil
+	end
+	return target
+end
+
+local function notify(player, text)
+	eventRemote:FireClient(player, "notify", text)
+end
+
+local function makePart(parent, name, size, cframe, color, material)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function movePlayer(player, cframe)
+	local char, hum = character(player)
+	if not char then
+		return false
+	end
+	if hum.SeatPart then
+		local weld = hum.SeatPart:FindFirstChild("SeatWeld")
+		if weld then
+			weld:Destroy()
+		end
+		hum.Sit = false
+		task.wait(0.1)
+	end
+	char:PivotTo(cframe)
+	return true
+end
+
+---------------------------------------------------------------- houses
+local function houseOf(player)
+	for index, house in ipairs(houses) do
+		if house.owner == player then
+			return house, index
+		end
+	end
+	return nil
+end
+
+local function refreshHouse(house)
+	local ownerName = house.owner and house.owner.DisplayName or nil
+	house.sign.Text = ownerName and (ownerName .. "'s house" .. (house.locked and " (locked)" or "")) or "Free house"
+	house.door.CanCollide = house.locked
+	house.door.Transparency = house.locked and 0 or 0.7
+	house.model:SetAttribute("OwnerUserId", house.owner and house.owner.UserId or 0)
+	house.model:SetAttribute("Locked", house.locked)
+end
+
+local function releaseHouse(house)
+	house.owner = nil
+	house.locked = false
+	for _, wall in ipairs(house.walls) do
+		wall.Color = Color3.fromRGB(225, 220, 210)
+	end
+	refreshHouse(house)
+end
+
+local function buildHouse(folder, index)
+	local column = (index - 1) % 3
+	local row = math.floor((index - 1) / 3)
+	local origin = Vector3.new((column - 1) * 46, 0, -70 - row * 46)
+
+	local model = Instance.new("Model")
+	model.Name = "House" .. index
+
+	local function at(x, y, z)
+		return CFrame.new(origin + Vector3.new(x, y, z))
+	end
+
+	local wallColor = Color3.fromRGB(225, 220, 210)
+	makePart(model, "Floor", Vector3.new(24, 0.4, 24), at(0, 0.2, 0), Color3.fromRGB(150, 110, 80), Enum.Material.WoodPlanks)
+	local walls = {
+		makePart(model, "Back", Vector3.new(24, 12, 1), at(0, 6.4, -11.5), wallColor),
+		makePart(model, "Left", Vector3.new(1, 12, 22), at(-11.5, 6.4, 0), wallColor),
+		makePart(model, "Right", Vector3.new(1, 12, 22), at(11.5, 6.4, 0), wallColor),
+		makePart(model, "FrontLeft", Vector3.new(9, 12, 1), at(-7.5, 6.4, 11.5), wallColor),
+		makePart(model, "FrontRight", Vector3.new(9, 12, 1), at(7.5, 6.4, 11.5), wallColor),
+		makePart(model, "FrontTop", Vector3.new(6, 3, 1), at(0, 10.9, 11.5), wallColor),
+	}
+	makePart(model, "Roof", Vector3.new(26, 1, 26), at(0, 12.9, 0), Color3.fromRGB(70, 60, 90))
+	local door = makePart(model, "Door", Vector3.new(6, 9, 0.6), at(0, 4.9, 11.5), Color3.fromRGB(110, 70, 45), Enum.Material.Wood)
+
+	local board = Instance.new("BillboardGui")
+	board.Size = UDim2.fromOffset(220, 36)
+	board.StudsOffsetWorldSpace = Vector3.new(0, 9, 0)
+	board.MaxDistance = 140
+	board.Parent = door
+	local sign = Instance.new("TextLabel")
+	sign.Size = UDim2.fromScale(1, 1)
+	sign.BackgroundTransparency = 1
+	sign.TextColor3 = Color3.new(1, 1, 1)
+	sign.TextStrokeTransparency = 0.3
+	sign.Font = Enum.Font.GothamBold
+	sign.TextSize = 18
+	sign.Parent = board
+
+	model.Parent = folder
+	local house = {
+		model = model, walls = walls, door = door, sign = sign,
+		owner = nil, locked = false,
+		inside = CFrame.new(origin + Vector3.new(0, 4, 0)),
+		outside = CFrame.new(origin + Vector3.new(0, 4, 18)),
+	}
+	houses[index] = house
+	refreshHouse(house)
+end
+
+if Config.BuildSampleHouses then
+	local folder = Instance.new("Folder")
+	folder.Name = "MenuHouses"
+	folder.Parent = workspace
+	for i = 1, Config.HouseCount do
+		buildHouse(folder, i)
+	end
+end
+
+---------------------------------------------------------------- cars
+local PARKED = PhysicalProperties.new(2, 1, 0, 1, 1)
+local DRIVING = PhysicalProperties.new(2, 0, 0, 100, 1)
+
+local function removeCar(player)
+	local s = data[player]
+	if s and s.car then
+		s.car:Destroy()
+		s.car = nil
+	end
+end
+
+local function weldTo(base, part)
+	part.Anchored = false
+	part.Massless = true
+	part.CanCollide = false
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = base
+	weld.Part1 = part
+	weld.Parent = part
+end
+
+local function buildCar(player, spec, color, cframe)
+	local model = Instance.new("Model")
+	model.Name = player.Name .. "_Car"
+	model:SetAttribute("OwnerUserId", player.UserId)
+
+	local width, length = spec.size.X, spec.size.Z
+	local base = makePart(model, "Base", spec.size, cframe, Color3.fromRGB(40, 40, 48))
+	base.Transparency = 1
+	base.CustomPhysicalProperties = PARKED
+	model.PrimaryPart = base
+
+	local function piece(name, size, offset, pieceColor, material)
+		local p = makePart(model, name, size, cframe * CFrame.new(offset), pieceColor, material)
+		weldTo(base, p)
+		return p
+	end
+
+	piece("Body", Vector3.new(width, 1.4, length), Vector3.new(0, 1.1, 0), color).Name = "Paint"
+	piece("Hood", Vector3.new(width - 0.4, 0.6, length * 0.3), Vector3.new(0, 2.1, -length * 0.33), color).Name = "Paint"
+	piece("Trunk", Vector3.new(width - 0.4, 0.8, length * 0.2), Vector3.new(0, 2.2, length * 0.38), color).Name = "Paint"
+	piece("Windshield", Vector3.new(width - 0.6, 1.8, 0.2), Vector3.new(0, 2.7, -length * 0.17), Color3.fromRGB(150, 210, 255), Enum.Material.Glass).Transparency = 0.55
+
+	for _, side in ipairs({ -1, 1 }) do
+		for _, front in ipairs({ -1, 1 }) do
+			local wheel = piece("Wheel", Vector3.new(0.9, 2.2, 2.2),
+				Vector3.new(side * (width / 2 + 0.2), -spec.size.Y / 2 + 1.1, front * length * 0.32),
+				Color3.fromRGB(18, 18, 20))
+			wheel.Shape = Enum.PartType.Cylinder
+		end
+		piece("Headlight", Vector3.new(1, 0.5, 0.2), Vector3.new(side * width * 0.3, 1.2, -length / 2 - 0.1),
+			Color3.fromRGB(255, 244, 200), Enum.Material.Neon)
+		piece("Taillight", Vector3.new(1, 0.5, 0.2), Vector3.new(side * width * 0.3, 1.2, length / 2 + 0.1),
+			Color3.fromRGB(255, 40, 40), Enum.Material.Neon)
+	end
+
+	local function seat(className, name, offset)
+		local st = Instance.new(className)
+		st.Name = name
+		st.Size = Vector3.new(2, 0.5, 2)
+		st.CFrame = cframe * CFrame.new(offset)
+		st.Color = Color3.fromRGB(55, 50, 70)
+		st.Parent = model
+		weldTo(base, st)
+		return st
+	end
+
+	local driver = seat("VehicleSeat", "DriverSeat", Vector3.new(-width * 0.22, 2.05, 0.4))
+	driver.HeadsUpDisplay = false
+	driver:SetAttribute("TopSpeed", spec.speed)
+	driver:SetAttribute("TurnRate", spec.turn)
+	local passenger = seat("Seat", "PassengerSeat", Vector3.new(width * 0.22, 2.05, 0.4))
+
+	base.Anchored = false
+
+	driver:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local hum = driver.Occupant
+		if hum then
+			local who = Players:GetPlayerFromCharacter(hum.Parent)
+			if who ~= player then
+				-- only the owner can drive
+				task.defer(function()
+					local weld = driver:FindFirstChild("SeatWeld")
+					if weld then
+						weld:Destroy()
+					end
+					hum.Sit = false
+				end)
+				if who then
+					notify(who, "Only the owner can drive this car.")
+				end
+				return
+			end
+			base.CustomPhysicalProperties = DRIVING
+			if base:CanSetNetworkOwnership() then
+				base:SetNetworkOwner(player)
+			end
+		else
+			base.CustomPhysicalProperties = PARKED
+			if base:CanSetNetworkOwnership() then
+				base:SetNetworkOwner(nil)
+			end
+			base.AssemblyLinearVelocity = Vector3.zero
+			base.AssemblyAngularVelocity = Vector3.zero
+		end
+	end)
+
+	passenger:GetPropertyChangedSignal("Occupant"):Connect(function()
+		local hum = passenger.Occupant
+		if hum and model:GetAttribute("Locked") then
+			local who = Players:GetPlayerFromCharacter(hum.Parent)
+			if who ~= player then
+				task.defer(function()
+					local weld = passenger:FindFirstChild("SeatWeld")
+					if weld then
+						weld:Destroy()
+					end
+					hum.Sit = false
+				end)
+			end
+		end
+	end)
+
+	model.Parent = carFolder
+	return model
+end
+
+---------------------------------------------------------------- avatar
+local function applyDescription(player, change)
+	local s = getState(player)
+	local _, hum = character(player)
+	if not hum then
+		return false, "Wait until your character loads."
+	end
+	if s.avatarBusy then
+		return false, "Still changing your avatar."
+	end
+	s.avatarBusy = true
+	local ok, result = pcall(function()
+		local current = hum:GetAppliedDescription()
+		if not s.original then
+			s.original = current:Clone()
+		end
+		local nextDescription = change(current) or current
+		hum:ApplyDescription(nextDescription)
+	end)
+	s.avatarBusy = false
+	if not ok then
+		warn("[Menu] avatar change failed:", result)
+		return false, "Could not change the avatar."
+	end
+	return true, "Avatar updated."
+end
+
+---------------------------------------------------------------- actions
+local actions = {}
+
+function actions.SetMovement(player, speed, jump)
+	speed = number(speed, Config.MinWalkSpeed, Config.MaxWalkSpeed)
+	jump = number(jump, Config.MinJumpPower, Config.MaxJumpPower)
+	local _, hum = character(player)
+	if not speed or not jump or not hum then
+		return false, "Could not change movement."
+	end
+	local s = getState(player)
+	s.speed, s.jump = speed, jump
+	hum.WalkSpeed = speed
+	hum.UseJumpPower = true
+	hum.JumpPower = jump
+	return true
+end
+
+function actions.Respawn(player)
+	if not cooldown(player, "respawn", 5) then
+		return false, "Please wait a few seconds."
+	end
+	task.defer(function()
+		player:LoadCharacter()
+	end)
+	return true, "Respawning..."
+end
+
+function actions.GoSpawn(player)
+	local spawnPart = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
+	if not spawnPart then
+		return false, "This map has no spawn."
+	end
+	if not cooldown(player, "teleport", 3) then
+		return false, "Please wait a few seconds."
+	end
+	return movePlayer(player, spawnPart.CFrame + Vector3.new(0, 5, 0)), "Back at spawn."
+end
+
+function actions.SkinTone(player, index)
+	local tone = listItem(Config.SkinTones, index)
+	if not tone or not cooldown(player, "avatar", 1) then
+		return false, "Please wait."
+	end
+	return applyDescription(player, function(d)
+		d.HeadColor, d.TorsoColor = tone.color, tone.color
+		d.LeftArmColor, d.RightArmColor = tone.color, tone.color
+		d.LeftLegColor, d.RightLegColor = tone.color, tone.color
+	end)
+end
+
+function actions.Clothing(player, kind, assetId)
+	local types = { Shirt = 11, Pants = 12 }
+	local wanted = type(kind) == "string" and types[kind]
+	if not wanted or type(assetId) ~= "number" or assetId ~= assetId
+		or assetId &lt; 1 or assetId &gt; 2 ^ 53 or assetId % 1 ~= 0 then
+		return false, "Enter a valid ID number."
+	end
+	if not cooldown(player, "avatar", 2) then
+		return false, "Please wait."
+	end
+	local ok, info = pcall(function()
+		return MarketplaceService:GetProductInfo(assetId)
+	end)
+	if not ok or info.AssetTypeId ~= wanted then
+		return false, "That ID is not a " .. string.lower(kind) .. "."
+	end
+	return applyDescription(player, function(d)
+		d[kind] = assetId
+	end)
+end
+
+function actions.Scale(player, height, width)
+	height = number(height, 0.9, 1.05)
+	width = number(width, 0.7, 1)
+	if not height or not width or not cooldown(player, "avatar", 1) then
+		return false, "Please wait."
+	end
+	return applyDescription(player, function(d)
+		d.HeightScale = height
+		d.WidthScale = width
+	end)
+end
+
+function actions.CopyOutfit(player, username)
+	if type(username) ~= "string" or #username &lt; 3 or #username &gt; 20 or not string.match(username, "^[%w_]+$") then
+		return false, "Enter a valid username."
+	end
+	if not cooldown(player, "avatar", 4) then
+		return false, "Please wait."
+	end
+	local ok, description = pcall(function()
+		local id = Players:GetUserIdFromNameAsync(username)
+		return Players:GetHumanoidDescriptionFromUserId(id)
+	end)
+	if not ok then
+		return false, "User not found."
+	end
+	return applyDescription(player, function()
+		return description
+	end)
+end
+
+function actions.ResetAvatar(player)
+	local s = getState(player)
+	if not s.original then
+		return false, "Nothing to reset."
+	end
+	if not cooldown(player, "avatar", 2) then
+		return false, "Please wait."
+	end
+	return applyDescription(player, function()
+		return s.original:Clone()
+	end)
+end
+
+function actions.Effect(player, kind, on)
+	if (kind ~= "Sparkles" and kind ~= "Light") or type(on) ~= "boolean" then
+		return false
+	end
+	local char, _, root = character(player)
+	if not char then
+		return false
+	end
+	local name = "Menu" .. kind
+	local old = root:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	if on then
+		local effect = Instance.new(kind == "Light" and "PointLight" or "Sparkles")
+		effect.Name = name
+		if kind == "Light" then
+			effect.Range = 18
+			effect.Brightness = 1.5
+		end
+		effect.Parent = root
+	end
+	return true
+end
+
+function actions.SpawnCar(player, carIndex, colorIndex)
+	local spec = listItem(Config.Cars, carIndex)
+	local paint = listItem(Config.Colors, colorIndex)
+	local char, hum, root = character(player)
+	if not spec or not paint or not char then
+		return false, "Could not spawn the car."
+	end
+	if hum.SeatPart then
+		return false, "Stand up first."
+	end
+	if not cooldown(player, "car", 5) then
+		return false, "Please wait a few seconds."
+	end
+	removeCar(player)
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = flat.Magnitude &gt; 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+	local ahead = root.Position + flat * 12
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { char, carFolder }
+	local hit = workspace:Raycast(ahead + Vector3.new(0, 8, 0), Vector3.new(0, -60, 0), params)
+	local ground = hit and hit.Position or (ahead - Vector3.new(0, 3, 0))
+	local position = ground + Vector3.new(0, 1.5, 0)
+	getState(player).car = buildCar(player, spec, paint.color, CFrame.lookAt(position, position + flat))
+	return true, spec.name .. " spawned."
+end
+
+function actions.PaintCar(player, colorIndex)
+	local paint = listItem(Config.Colors, colorIndex)
+	local car = getState(player).car
+	if not paint or not car then
+		return false, "Spawn a car first."
+	end
+	for _, p in ipairs(car:GetChildren()) do
+		if p.Name == "Paint" then
+			p.Color = paint.color
+		end
+	end
+	return true, "Car painted " .. paint.name .. "."
+end
+
+function actions.FlipCar(player)
+	local car = getState(player).car
+	if not car or not car.PrimaryPart then
+		return false, "Spawn a car first."
+	end
+	if not cooldown(player, "flip", 3) then
+		return false, "Please wait."
+	end
+	local position = car.PrimaryPart.Position + Vector3.new(0, 3, 0)
+	local look = car.PrimaryPart.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	flat = flat.Magnitude &gt; 0.01 and flat.Unit or Vector3.new(0, 0, -1)
+	car:PivotTo(CFrame.lookAt(position, position + flat))
+	return true, "Car turned upright."
+end
+
+function actions.LockCar(player, locked)
+	local car = getState(player).car
+	if type(locked) ~= "boolean" or not car then
+		return false, "Spawn a car first."
+	end
+	car:SetAttribute("Locked", locked)
+	if locked then
+		local seat = car:FindFirstChild("PassengerSeat")
+		local hum = seat and seat.Occupant
+		if hum and Players:GetPlayerFromCharacter(hum.Parent) ~= player then
+			local weld = seat:FindFirstChild("SeatWeld")
+			if weld then
+				weld:Destroy()
+			end
+			hum.Sit = false
+		end
+	end
+	return true, locked and "Passenger seat locked." or "Passenger seat open."
+end
+
+function actions.RemoveCar(player)
+	removeCar(player)
+	return true, "Car removed."
+end
+
+function actions.ClaimHouse(player, index)
+	local house = listItem(houses, index)
+	if not house then
+		return false, "That house does not exist."
+	end
+	if house.owner then
+		return false, "That house is taken."
+	end
+	if houseOf(player) then
+		return false, "Leave your current house first."
+	end
+	house.owner = player
+	refreshHouse(house)
+	return true, "House " .. index .. " is yours."
+end
+
+function actions.LeaveHouse(player)
+	local house = houseOf(player)
+	if not house then
+		return false, "You have no house."
+	end
+	releaseHouse(house)
+	return true, "You left your house."
+end
+
+function actions.LockHouse(player, locked)
+	local house = houseOf(player)
+	if not house or type(locked) ~= "boolean" then
+		return false, "You have no house."
+	end
+	house.locked = locked
+	refreshHouse(house)
+	return true, locked and "Door locked." or "Door open."
+end
+
+function actions.PaintHouse(player, colorIndex)
+	local house = houseOf(player)
+	local paint = listItem(Config.Colors, colorIndex)
+	if not house or not paint then
+		return false, "You have no house."
+	end
+	for _, wall in ipairs(house.walls) do
+		wall.Color = paint.color
+	end
+	return true, "House painted " .. paint.name .. "."
+end
+
+function actions.VisitHouse(player, index)
+	local house = listItem(houses, index)
+	if not house then
+		return false, "That house does not exist."
+	end
+	if not cooldown(player, "teleport", 3) then
+		return false, "Please wait a few seconds."
+	end
+	-- locked houses only let the owner inside; visitors arrive outside
+	local inside = house.owner == player or not house.locked
+	return movePlayer(player, inside and house.inside or house.outside),
+		inside and "Welcome." or "Door is locked. You are outside."
+end
+
+function actions.ListHouses(player)
+	local result = {}
+	for index, house in ipairs(houses) do
+		result[index] = {
+			owner = house.owner and house.owner.DisplayName or "",
+			mine = house.owner == player,
+			locked = house.locked,
+		}
+	end
+	return true, nil, result
+end
+
+function actions.AllowRequests(player, on)
+	if type(on) ~= "boolean" then
+		return false
+	end
+	getState(player).allowRequests = on
+	return true
+end
+
+-- Teleport to a friend only after they press Accept
+function actions.AskVisit(player, userId)
+	local target = otherPlayer(player, userId)
+	if not target then
+		return false, "Player not found."
+	end
+	local other = getState(target)
+	if not other.allowRequests then
+		return false, target.DisplayName .. " is not taking requests."
+	end
+	if not cooldown(player, "ask" .. userId, 20) then
+		return false, "Wait before asking this player again."
+	end
+	other.requests[player.UserId] = os.clock()
+	eventRemote:FireClient(target, "visit", player.UserId, player.DisplayName)
+	return true, "Request sent."
+end
+
+function actions.AnswerVisit(player, fromId, accept)
+	local s = getState(player)
+	if type(fromId) ~= "number" or fromId ~= fromId or type(accept) ~= "boolean" then
+		return false
+	end
+	local asked = s.requests[fromId]
+	s.requests[fromId] = nil
+	local asker = Players:GetPlayerByUserId(fromId)
+	if not asked or not asker or os.clock() - asked &gt; 30 then
+		return false, "That request has ended."
+	end
+	if not accept then
+		notify(asker, player.DisplayName .. " said no.")
+		return true
+	end
+	local _, _, root = character(player)
+	if not root or not movePlayer(asker, root.CFrame * CFrame.new(0, 0, 5)) then
+		return false, "Could not teleport."
+	end
+	notify(asker, player.DisplayName .. " accepted.")
+	return true, asker.DisplayName .. " is here."
+end
+
+function actions.PhoneMessage(player, userId, messageIndex)
+	local target = otherPlayer(player, userId)
+	local text = listItem(Config.PhoneMessages, messageIndex)
+	if not target or not text then
+		return false, "Choose a player and a message."
+	end
+	if not getState(target).allowRequests then
+		return false, target.DisplayName .. " is not taking messages."
+	end
+	if not cooldown(player, "phone", 5) then
+		return false, "Please wait a few seconds."
+	end
+	eventRemote:FireClient(target, "phone", player.DisplayName, text)
+	return true, "Message sent."
+end
+
+actionRemote.OnServerInvoke = function(player, name, ...)
+	if type(name) ~= "string" or not actions[name] then
+		return false, "Unknown action."
+	end
+	if not allowed(player) then
+		return false, "Slow down."
+	end
+	local ok, success, message, extra = pcall(actions[name], player, ...)
+	if not ok then
+		warn("[Menu] " .. name .. " failed:", success)
+		return false, "Something went wrong."
+	end
+	return success, message, extra
+end
+
+---------------------------------------------------------------- player lifecycle
+local function onPlayer(player)
+	local function onCharacter(char)
+		local hum = char:WaitForChild("Humanoid", 10)
+		local s = getState(player)
+		s.original = nil
+		if hum then
+			hum.WalkSpeed = s.speed
+			hum.UseJumpPower = true
+			hum.JumpPower = s.jump
+		end
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+end
+
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayer, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	removeCar(player)
+	local house = houseOf(player)
+	if house then
+		releaseHouse(house)
+	end
+	for _, s in pairs(data) do
+		s.requests[player.UserId] = nil
+	end
+	data[player] = nil
+end)
+</ProtectedString></Properties></Item></Item><Item class="StarterPlayer" referent="RBX10"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX11"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX12"><Properties><string name="Name">MenuClient</string><ProtectedString name="Source">-- MenuClient (LocalScript in StarterPlayer &gt; StarterPlayerScripts)
+-- Builds every tab. Anything that changes the shared game is asked from the server.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Lighting = game:GetService("Lighting")
+local TextChatService = game:GetService("TextChatService")
+
+local Config = require(ReplicatedStorage:WaitForChild("MenuConfig"))
+local UI = require(ReplicatedStorage:WaitForChild("NovaMenuUI"))
+local remotes = ReplicatedStorage:WaitForChild("MenuRemotes")
+local actionRemote = remotes:WaitForChild("Action")
+local eventRemote = remotes:WaitForChild("Event")
+
+local player = Players.LocalPlayer
+local window = UI.new(Config.Title, Config.Subtitle, Config.ToggleKey)
+
+-- Ask the server, then show its answer
+local function ask(name, ...)
+	local sent, success, message, extra = pcall(actionRemote.InvokeServer, actionRemote, name, ...)
+	if not sent then
+		window:Notify("Connection problem.", true)
+		return false
+	end
+	if message then
+		window:Notify(message)
+	end
+	return success, extra
+end
+
+local function humanoid()
+	local char = player.Character
+	return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function playEmote(name)
+	local char = player.Character
+	local animate = char and char:FindFirstChild("Animate")
+	local bindable = animate and animate:FindFirstChild("PlayEmote")
+	if not bindable or not table.find(Config.Emotes, name) then
+		window:Notify("Emote not available.")
+		return
+	end
+	local ok = pcall(function()
+		bindable:Invoke(name)
+	end)
+	if not ok then
+		window:Notify("Stand still, then try again.")
+	end
+end
+
+local speed, jump = Config.DefaultWalkSpeed, Config.DefaultJumpPower
+local function sendMovement()
+	ask("SetMovement", speed, jump)
+end
+
+---------------------------------------------------------------- Main
+local main = window:Tab("Main")
+main:Section("Welcome, " .. player.DisplayName)
+local stats = main:Label("Loading...")
+main:Section("Quick actions")
+main:Button("Go to spawn", function()
+	ask("GoSpawn")
+end)
+main:Button("Respawn my character", function()
+	ask("Respawn")
+end)
+main:Label("Open or close this menu with the round MENU button, or the keyboard key set in Settings.")
+
+local started, frames, since = os.clock(), 0, os.clock()
+RunService.RenderStepped:Connect(function()
+	frames = frames + 1
+	local now = os.clock()
+	if now - since &gt;= 1 then
+		local minutes = math.floor((now - started) / 60)
+		stats.Text = string.format("Players: %d / %d\nFPS: %d\nPing: %d ms\nPlaying for: %d min",
+			#Players:GetPlayers(), Players.MaxPlayers, math.floor(frames / (now - since) + 0.5),
+			math.floor(player:GetNetworkPing() * 2000 + 0.5), minutes)
+		frames, since = 0, now
+	end
+end)
+
+---------------------------------------------------------------- LocalPlayer
+local me = window:Tab("LocalPlayer")
+me:Section("Movement")
+local speedSlider = me:Slider("Walk speed", Config.MinWalkSpeed, Config.MaxWalkSpeed, speed, 1, function(v)
+	speed = v
+	sendMovement()
+end)
+local jumpSlider = me:Slider("Jump power", Config.MinJumpPower, Config.MaxJumpPower, jump, 1, function(v)
+	jump = v
+	sendMovement()
+end)
+me:Button("Reset movement", function()
+	speed, jump = Config.DefaultWalkSpeed, Config.DefaultJumpPower
+	speedSlider:Set(speed, true)
+	jumpSlider:Set(jump, true)
+	sendMovement()
+end)
+me:Section("Actions")
+me:Button("Sit down", function()
+	local hum = humanoid()
+	if hum then
+		hum.Sit = true
+	end
+end)
+me:Button("Stand up", function()
+	local hum = humanoid()
+	if hum then
+		hum.Sit = false
+		hum:ChangeState(Enum.HumanoidStateType.Jumping)
+	end
+end)
+
+---------------------------------------------------------------- Avatar
+local avatar = window:Tab("Avatar")
+avatar:Section("Skin tone")
+avatar:Grid(Config.SkinTones, function(index)
+	ask("SkinTone", index)
+end)
+avatar:Section("Clothes (catalog ID)")
+for _, kind in ipairs({ "Shirt", "Pants" }) do
+	avatar:Input(kind .. " ID", "Wear", function(text)
+		local id = tonumber(text)
+		if id then
+			ask("Clothing", kind, id)
+		else
+			window:Notify("Type numbers only.")
+		end
+	end)
+end
+avatar:Section("Copy an outfit")
+avatar:Input("Roblox username", "Wear", function(text)
+	ask("CopyOutfit", text)
+end)
+avatar:Section("Body size (R15)")
+local height, width = 1, 1
+avatar:Slider("Height", 0.9, 1.05, height, 0.01, function(v)
+	height = v
+	ask("Scale", height, width)
+end)
+avatar:Slider("Width", 0.7, 1, width, 0.01, function(v)
+	width = v
+	ask("Scale", height, width)
+end)
+avatar:Button("Reset my avatar", function()
+	ask("ResetAvatar")
+end)
+
+---------------------------------------------------------------- Features
+local features = window:Tab("Features")
+features:Section("Effects everyone can see")
+local sparkleToggle = features:Toggle("Sparkles", false, function(on)
+	ask("Effect", "Sparkles", on)
+end)
+local lightToggle = features:Toggle("Torch light", false, function(on)
+	ask("Effect", "Light", on)
+end)
+player.CharacterAdded:Connect(function()
+	sparkleToggle:Set(false, true)
+	lightToggle:Set(false, true)
+end)
+features:Section("Helpers")
+local autoRun = false
+local sprinting = false
+features:Toggle("Sprint button (hold Left Ctrl)", false, function(on)
+	autoRun = on
+	if not on and sprinting then
+		sprinting = false
+		sendMovement()
+	end
+end)
+local function setSprint(on)
+	if (on and not autoRun) or sprinting == on then
+		return
+	end
+	sprinting = on
+	ask("SetMovement", on and math.min(Config.MaxWalkSpeed, speed * 1.6) or speed, jump)
+end
+features:Button("Sprint on / off (phone)", function()
+	if autoRun then
+		setSprint(not sprinting)
+	else
+		window:Notify("Turn on the sprint button first.")
+	end
+end)
+UserInputService.InputBegan:Connect(function(input, handled)
+	if not handled and input.KeyCode == Enum.KeyCode.LeftControl then
+		setSprint(true)
+	end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.LeftControl then
+		setSprint(false)
+	end
+end)
+
+---------------------------------------------------------------- Vehicle
+local vehicle = window:Tab("Vehicle")
+local colorIndex = 1
+local chosen = vehicle:Label("Colour: " .. Config.Colors[1].name)
+vehicle:Section("Colour")
+vehicle:Grid(Config.Colors, function(index, item)
+	colorIndex = index
+	chosen.Text = "Colour: " .. item.name
+end)
+vehicle:Section("Spawn a car")
+vehicle:Grid(Config.Cars, function(index)
+	ask("SpawnCar", index, colorIndex)
+end)
+vehicle:Section("My car")
+vehicle:Button("Paint with chosen colour", function()
+	ask("PaintCar", colorIndex)
+end)
+vehicle:Button("Turn car upright", function()
+	ask("FlipCar")
+end)
+vehicle:Toggle("Lock passenger seat", false, function(on)
+	ask("LockCar", on)
+end)
+vehicle:Button("Remove my car", function()
+	ask("RemoveCar")
+end)
+vehicle:Label("Drive with WASD, arrow keys or the phone thumbstick. Only the owner can drive. Jump to get out.")
+
+---------------------------------------------------------------- Players
+local people = window:Tab("Players")
+people:Section("Players in this server")
+local peopleList = people:List()
+local watching
+
+local function watch(target)
+	local camera = workspace.CurrentCamera
+	local char = target and target.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if target and hum then
+		watching = target
+		camera.CameraSubject = hum
+		window:Notify("Watching " .. target.DisplayName)
+	else
+		watching = nil
+		local own = humanoid()
+		if own then
+			camera.CameraSubject = own
+		end
+	end
+end
+people:Button("Stop watching", function()
+	watch(nil)
+end)
+
+local selected -- player chosen for phone messages
+local phoneList, phoneTarget
+
+local function refreshPlayers()
+	peopleList:Clear()
+	phoneList:Clear()
+	local count = 0
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			count = count + 1
+			local name = other.DisplayName .. "  @" .. other.Name
+			peopleList:Row(name, {
+				{ "View", function()
+					watch(other)
+				end },
+				{ "Visit", function()
+					ask("AskVisit", other.UserId)
+				end },
+			})
+			phoneList:Row(name, {
+				{ "Choose", function()
+					selected = other
+					phoneTarget.Text = "To: " .. other.DisplayName
+				end },
+			})
+		end
+	end
+	if count == 0 then
+		peopleList:Row("No other players yet.", {})
+		phoneList:Row("No other players yet.", {})
+	end
+end
+
+---------------------------------------------------------------- Commands
+local commands = window:Tab("Commands")
+commands:Section("Type a command")
+
+local function runCommand(text)
+	local words = string.split(string.lower(text), " ")
+	local command = string.gsub(words[1] or "", "^/", "")
+	local value = tonumber(words[2])
+	if command == "speed" and value then
+		speed = math.clamp(value, Config.MinWalkSpeed, Config.MaxWalkSpeed)
+		speedSlider:Set(speed, true)
+		sendMovement()
+	elseif command == "jump" and value then
+		jump = math.clamp(value, Config.MinJumpPower, Config.MaxJumpPower)
+		jumpSlider:Set(jump, true)
+		sendMovement()
+	elseif command == "dance" then
+		playEmote("dance")
+	elseif command == "wave" then
+		playEmote("wave")
+	elseif command == "sit" and humanoid() then
+		humanoid().Sit = true
+	elseif command == "spawn" then
+		ask("GoSpawn")
+	elseif command == "reset" then
+		ask("Respawn")
+	elseif command == "car" then
+		ask("SpawnCar", math.floor(value or 1), colorIndex)
+	elseif command == "home" and value then
+		ask("VisitHouse", math.floor(value))
+	elseif command == "day" then
+		Lighting.ClockTime = 14
+	elseif command == "night" then
+		Lighting.ClockTime = 0
+	else
+		window:Notify("Unknown command.", true)
+	end
+end
+
+commands:Input("/speed 24", "Run", function(text, box)
+	box.Text = ""
+	runCommand(text)
+end)
+commands:Label("/speed 24\n/jump 60\n/dance\n/wave\n/sit\n/spawn\n/reset\n/car 2\n/home 1\n/day\n/night")
+
+---------------------------------------------------------------- Chat
+-- Uses Roblox TextChatService, so Roblox text filtering and chat rules apply
+local chat = window:Tab("Chat")
+chat:Section("Server chat")
+local history = chat:Label("No messages yet.")
+local lines = {}
+
+local function generalChannel()
+	local channels = TextChatService:FindFirstChild("TextChannels")
+	return channels and channels:FindFirstChild("RBXGeneral")
+end
+
+TextChatService.MessageReceived:Connect(function(message)
+	if message.Status ~= Enum.TextChatMessageStatus.Success or not message.TextSource then
+		return
+	end
+	local sender = Players:GetPlayerByUserId(message.TextSource.UserId)
+	local name = sender and sender.DisplayName or message.TextSource.Name
+	table.insert(lines, name .. ": " .. message.Text)
+	if #lines &gt; 20 then
+		table.remove(lines, 1)
+	end
+	history.Text = table.concat(lines, "\n")
+end)
+
+chat:Input("Say something...", "Send", function(text, box)
+	local channel = generalChannel()
+	if not channel then
+		window:Notify("Chat is not available.", true)
+		return
+	end
+	box.Text = ""
+	local ok = pcall(function()
+		channel:SendAsync(string.sub(text, 1, 200))
+	end)
+	if not ok then
+		window:Notify("Message was not sent.", true)
+	end
+end)
+
+---------------------------------------------------------------- Phone
+local phone = window:Tab("Phone")
+phone:Section("Clock")
+local clock = phone:Label("")
+task.spawn(function()
+	while true do
+		clock.Text = os.date("%H:%M   %A, %d %B")
+		task.wait(1)
+	end
+end)
+phone:Section("Messages")
+phoneTarget = phone:Label("To: nobody chosen")
+phoneList = phone:List()
+phone:Grid(Config.PhoneMessages, function(index)
+	if selected and selected.Parent then
+		ask("PhoneMessage", selected.UserId, index)
+	else
+		window:Notify("Choose a player first.", true)
+	end
+end)
+phone:Section("Calculator")
+local answer = phone:Label("Example: 12 * 4")
+phone:Input("12 * 4", "=", function(text)
+	local a, op, b = string.match(text, "^%s*(%-?[%d%.]+)%s*([%+%-%*/x])%s*(%-?[%d%.]+)%s*$")
+	a, b = tonumber(a), tonumber(b)
+	if not a or not b then
+		answer.Text = "Use two numbers and + - * /"
+	elseif op == "/" and b == 0 then
+		answer.Text = "Cannot divide by zero."
+	else
+		local result = (op == "+" and a + b) or (op == "-" and a - b) or (op == "/" and a / b) or a * b
+		answer.Text = text .. " = " .. tostring(result)
+	end
+end)
+phone:Section("Notes (kept until you leave)")
+local notes = {}
+local noteLabel = phone:Label("No notes.")
+phone:Input("Write a note", "Add", function(text, box)
+	box.Text = ""
+	table.insert(notes, "- " .. text)
+	if #notes &gt; 10 then
+		table.remove(notes, 1)
+	end
+	noteLabel.Text = table.concat(notes, "\n")
+end)
+phone:Button("Clear notes", function()
+	notes = {}
+	noteLabel.Text = "No notes."
+end)
+
+---------------------------------------------------------------- Houses
+local homes = window:Tab("Houses")
+homes:Section("My house")
+local houseColor = 1
+homes:Button("Lock door", function()
+	ask("LockHouse", true)
+end)
+homes:Button("Open door", function()
+	ask("LockHouse", false)
+end)
+homes:Grid(Config.Colors, function(index)
+	houseColor = index
+	ask("PaintHouse", houseColor)
+end)
+homes:Button("Leave my house", function()
+	ask("LeaveHouse")
+end)
+homes:Section("All houses")
+local houseList
+local function refreshHouses()
+	local success, result = ask("ListHouses")
+	if not success or type(result) ~= "table" then
+		return
+	end
+	houseList:Clear()
+	for index, info in ipairs(result) do
+		local text = "House " .. index .. ": " .. (info.owner ~= "" and info.owner or "Free")
+		if info.locked then
+			text = text .. " (locked)"
+		end
+		local buttons = { { "Go", function()
+			ask("VisitHouse", index)
+		end } }
+		if info.owner == "" then
+			table.insert(buttons, 1, { "Claim", function()
+				ask("ClaimHouse", index)
+				refreshHouses()
+			end })
+		end
+		houseList:Row(text, buttons)
+	end
+	if #result == 0 then
+		houseList:Row("No houses in this map.", {})
+	end
+end
+homes:Button("Refresh list", refreshHouses)
+houseList = homes:List()
+
+---------------------------------------------------------------- Extras
+local extras = window:Tab("Extras")
+extras:Section("Emotes")
+extras:Grid(Config.Emotes, function(_, name)
+	playEmote(name)
+end)
+extras:Section("Only on your screen")
+local startTime = Lighting.ClockTime
+extras:Slider("Time of day", 0, 23, math.floor(startTime), 1, function(v)
+	Lighting.ClockTime = v
+end)
+extras:Slider("Camera field of view", 50, 100, 70, 1, function(v)
+	workspace.CurrentCamera.FieldOfView = v
+end)
+local normalShadows = Lighting.GlobalShadows
+extras:Toggle("Low graphics (no shadows)", false, function(on)
+	Lighting.GlobalShadows = (not on) and normalShadows
+end)
+extras:Toggle("Fade the menu button for photos", false, function(on)
+	for _, child in ipairs(window.gui:GetChildren()) do
+		if child:IsA("TextButton") then
+			-- still tappable, so phone players can open the menu again
+			child.BackgroundTransparency = on and 0.92 or 0
+			child.TextTransparency = on and 0.92 or 0
+		end
+	end
+end)
+
+---------------------------------------------------------------- Settings
+local settingsTab = window:Tab("Settings")
+settingsTab:Section("Theme colour")
+settingsTab:Grid(Config.Colors, function(_, item)
+	if item.name == "White" or item.name == "Black" then
+		window:Notify("Pick a brighter theme colour.", true)
+		return
+	end
+	window:SetAccent(item.color)
+end)
+settingsTab:Section("Menu")
+settingsTab:Slider("Menu size", 0.7, 1.2, 1, 0.05, function(v)
+	window:SetScale(v)
+end)
+settingsTab:Toggle("Show notices", true, function(on)
+	window.notices = on
+end)
+settingsTab:Toggle("Allow visit requests and messages", true, function(on)
+	ask("AllowRequests", on)
+end)
+settingsTab:Section("Keyboard key")
+settingsTab:Grid({ "RightShift", "M", "K" }, function(_, name)
+	window.key = Enum.KeyCode[name]
+	window:Notify("Menu key: " .. name, true)
+end)
+settingsTab:Button("Reset menu position", function()
+	window:ResetPosition()
+end)
+
+---------------------------------------------------------------- events
+refreshPlayers()
+Players.PlayerAdded:Connect(refreshPlayers)
+Players.PlayerRemoving:Connect(function(leaving)
+	if watching == leaving then
+		watch(nil)
+	end
+	if selected == leaving then
+		selected = nil
+		phoneTarget.Text = "To: nobody chosen"
+	end
+	task.defer(refreshPlayers)
+end)
+task.spawn(refreshHouses)
+
+eventRemote.OnClientEvent:Connect(function(kind, a, b)
+	if kind == "notify" then
+		window:Notify(a)
+	elseif kind == "phone" then
+		window:Notify("Message from " .. a .. ": " .. b, true)
+	elseif kind == "visit" then
+		window:Ask(b .. " wants to come to you.", function(accept)
+			ask("AnswerVisit", a, accept)
+		end)
+	end
+end)
+
+player.CharacterAdded:Connect(function()
+	sprinting = false
+	watching = nil
+end)
+
+window:Notify("Menu ready. Tap MENU to open or close.", true)
+</ProtectedString></Properties></Item><Item class="LocalScript" referent="RBX13"><Properties><string name="Name">CarDriver</string><ProtectedString name="Source">-- CarDriver (LocalScript in StarterPlayer &gt; StarterPlayerScripts)
+-- Moves your own menu car while you sit in its driver seat.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+
+RunService.Heartbeat:Connect(function(dt)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local seat = hum and hum.SeatPart
+	if not seat or not seat:IsA("VehicleSeat") then
+		return
+	end
+	local top = seat:GetAttribute("TopSpeed")
+	local car = seat.Parent
+	local base = car and car:FindFirstChild("Base")
+	if not top or not base or car:GetAttribute("OwnerUserId") ~= player.UserId then
+		return
+	end
+
+	-- only steer while the wheels are near the ground
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { car, char }
+	if not workspace:Raycast(base.Position, Vector3.new(0, -(base.Size.Y / 2 + 1.5), 0), params) then
+		return
+	end
+
+	local look = base.CFrame.LookVector
+	local velocity = base.AssemblyLinearVelocity
+	local current = velocity:Dot(look)
+	local throttle = seat.ThrottleFloat
+	local target = throttle * top * (throttle &lt; 0 and 0.5 or 1)
+	local rate = (throttle == 0) and 35 or 45
+	local step = rate * dt
+	local nextSpeed = current + math.clamp(target - current, -step, step)
+
+	local forward = look * nextSpeed
+	base.AssemblyLinearVelocity = Vector3.new(forward.X, math.min(velocity.Y, forward.Y + 2), forward.Z)
+
+	local turn = seat:GetAttribute("TurnRate") or 2
+	local grip = math.clamp(nextSpeed / 20, -1, 1)
+	local level = base.CFrame.UpVector:Cross(Vector3.yAxis) * 6
+	base.AssemblyAngularVelocity = Vector3.new(level.X, -seat.SteerFloat * turn * grip, level.Z)
+end)
+</ProtectedString></Properties></Item></Item></Item><Item class="TextChatService" referent="RBX14"><Properties><string name="Name">TextChatService</string><token name="ChatVersion">1</token></Properties></Item></roblox>
