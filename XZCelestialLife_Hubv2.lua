@@ -14166,52 +14166,66 @@ Callback = function()
 end})
 
 g.main_vehicle_fly_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
-Name = "Vehicle Fly",
-Default = g.vehicle_fly or false,
-Flag = "Vehicle_Fly_Toggle_UI",
-Callback = function(state)
-    g.toggle_vehicle_fly(state)
-end}, "Vehicle_Fly_Toggle_UI")
+    Name = "Vehicle Fly (YS)",
+    Default = g.vehicle_fly or false,
+    Flag = "Vehicle_Fly_Toggle_UI",
+    Callback = function(state)
+        g.toggle_vehicle_fly(state)
+    end
+}, "Vehicle_Fly_Toggle_UI")
 
 g.create_ui_element("Slider", Vehicle_Section, {
-Name = "Vehicle Fly Speed",
-Min = 1,
-Max = 100,
-Default = g.vehicle_fly_speed or 5,
-Flag = "Vehicle_Fly_Speed",
-Callback = function(val)
-    if g.vehicle_fly then g.vehicle_fly_speed = val end
-end}, "Vehicle_Fly_Speed")
+    Name = "Vehicle Fly Speed",
+    Min = 1,
+    Max = 100,
+    Default = g.vehicle_fly_speed or 5,
+    Flag = "Vehicle_Fly_Speed",
+    Callback = function(val)
+        g.vehicle_fly_speed = val
+    end
+}, "Vehicle_Fly_Speed")
 
--- Vehicles tab: plain circle orbit
-g.main_vehicle_orbit_UI_toggle g.create_ui_element("Toggle", Vehicle_Section, {
-Name = "Vehicle Orbit",
-Default = g.vehicle_orbit or false,
-Flag = "Vehicle_Orbit_Toggle_UI",
-Callback = function(state)
-    g.toggle_vehicle_orbit(state)
-end}, "Vehicle_Orbit_Toggle_UI")
+g.main_vehicle_orbit_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
+    Name = "Vehicle Orbit (YS)",
+    Default = g.vehicle_orbit or false,
+    Flag = "Vehicle_Orbit_Toggle_UI",
+    Callback = function(state)
+        g.set_vehicle_orbit(state)
+    end
+}, "Vehicle_Orbit_Toggle_UI")
 
 g.create_ui_element("Slider", Vehicle_Section, {
     Name = "Vehicle Orbit Radius",
-    Desc = "Distance from the center (5 to 150)",
-    Step = 1,
-    Value = { Min = 5, Max = 150, Default = 20 },
-    Flag = "Vehicle_Orbit_Radius"
+    Min = 5,
+    Max = 150,
+    Default = g.vehicle_orbit_radius or 20,
+    Flag = "Vehicle_Orbit_Radius",
     Callback = function(val)
-        if g.vehicle_orbit then g.vehicle_orbit_radius = val end
-end}, "Vehicle_Orbit_Radius")  
+        g.vehicle_orbit_radius = val
+    end
+}, "Vehicle_Orbit_Radius")
 
 g.create_ui_element("Slider", Vehicle_Section, {
     Name = "Vehicle Orbit Speed",
-    Desc = "How fast the car circles (10 to 999)",
-    Step = 1,
-    Value = { Min = 10, Max = 999, Default = 20 },
-    Flag = "Vehicle_Orbit_Speed"
+    Min = 1,
+    Max = 120,
+    Default = g.vehicle_orbit_speed or 20,
+    Flag = "Vehicle_Orbit_Speed",
     Callback = function(val)
-        if g.vehicle_orbit then g.vehicle_orbit_speed = val end
-end}, "Vehicle_Orbit_Speed")  
+        g.vehicle_orbit_speed = val
+    end
+}, "Vehicle_Orbit_Speed")
 
+g.create_ui_element("Dropdown", Vehicle_Section, {
+    Name = "Vehicle Orbit Shape",
+    Values = { "Circle", "Oval", "Figure8" },
+    Default = g.vehicle_orbit_shape or "Circle",
+    Flag = "Vehicle_Orbit_Shape",
+    Callback = function(val)
+        g.vehicle_orbit_shape = val
+    end
+}, "Vehicle_Orbit_Shape")
+	
 g.create_ui_element("Toggle", Vehicle_Section, {
 Name = "Anti Car Fling (YS)",
 Default = g.VehicleDestroyer_Enabled or false,
