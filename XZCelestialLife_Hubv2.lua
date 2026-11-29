@@ -14488,16 +14488,6 @@ g.create_ui_element("Slider", Vehicle_Section, {
         g.vehicle_orbit_speed = val
     end
 }, "Vehicle_Orbit_Speed")
-
-g.create_ui_element("Dropdown", Vehicle_Section, {
-    Name = "Vehicle Orbit Shape",
-    Values = { "Circle", "Oval", "Figure8" },
-    Default = g.vehicle_orbit_shape or "Circle",
-    Flag = "Vehicle_Orbit_Shape",
-    Callback = function(val)
-        g.vehicle_orbit_shape = val
-    end
-}, "Vehicle_Orbit_Shape")
 	
 g.create_ui_element("Toggle", Vehicle_Section, {
 Name = "Anti Car Fling (YS)",
