@@ -14816,7 +14816,55 @@ local function ys_ensure_schoolbus()
     return nil
 end
 
-g.create_ui_element("Input", Players_Section, {
+g.ys_target_query = g.ys_target_query or ""
+
+local function ys_resolve_target(overrideInput)
+    local raw = overrideInput
+    if raw == nil or tostring(raw) == "" then
+        raw = g.ys_target_query
+    end
+    if not raw or tostring(raw) == "" then
+        return nil
+    end
+    return g.findplr and g.findplr(tostring(raw)) or nil
+end
+
+local function ys_ensure_schoolbus()
+    if g.Not_Ever_Sitting then
+        g.notify("Error", "Anti-Sit is enabled, turn it off first!", 5)
+        return nil
+    end
+
+    local function wait_for_bus(timeout)
+        local t = 0
+        while t < timeout do
+            for _, v in ipairs(g.Workspace.Vehicles:GetChildren()) do
+                if v:IsA("Model") and v.Name == "SchoolBus" and v:FindFirstChild("owner") and v.owner.Value == g.LocalPlayer then
+                    return v
+                end
+            end
+            fw(0.2)
+            t = t + 0.2
+        end
+        return nil
+    end
+
+    local vehicle = g.get_vehicle and g.get_vehicle()
+    if not vehicle or vehicle.Name ~= "SchoolBus" then
+        if g.spawn_any_vehicle then
+            g.spawn_any_vehicle("SchoolBus")
+        end
+        fw(0.5)
+        vehicle = wait_for_bus(5)
+    end
+
+    if vehicle and vehicle.Name == "SchoolBus" then
+        return vehicle
+    end
+    return nil
+end
+
+g.create_ui_element("Input", Vehicle_Section, {
     Name = "Target Player (YS)",
     PlaceholderText = "user or display...",
     TextXAlignment = Enum.TextXAlignment.Right,
@@ -14826,7 +14874,7 @@ g.create_ui_element("Input", Players_Section, {
     end
 }, "YS_Target_Player_Input_UI")
 
-g.create_ui_element("Button", Players_Section, {
+g.create_ui_element("Button", Vehicle_Section, {
     Name = "Bring Player (YS)",
     TextXAlignment = Enum.TextXAlignment.Right,
     Callback = function()
@@ -14841,7 +14889,7 @@ g.create_ui_element("Button", Players_Section, {
     end
 }, "Bring_Player_YS_UI")
 
-g.create_ui_element("Button", Players_Section, {
+g.create_ui_element("Button", Vehicle_Section, {
     Name = "Kill Player (YS)",
     TextXAlignment = Enum.TextXAlignment.Right,
     Callback = function()
@@ -14856,7 +14904,7 @@ g.create_ui_element("Button", Players_Section, {
     end
 }, "Kill_Player_YS_UI")
 
-g.create_ui_element("Button", Players_Section, {
+g.create_ui_element("Button", Vehicle_Section, {
     Name = "Void Player (YS)",
     TextXAlignment = Enum.TextXAlignment.Right,
     Callback = function()
@@ -14871,7 +14919,7 @@ g.create_ui_element("Button", Players_Section, {
     end
 }, "Void_Player_YS_UI")
 
-g.create_ui_element("Button", Players_Section, {
+g.create_ui_element("Button", Vehicle_Section, {
     Name = "Skydive Player (YS)",
     TextXAlignment = Enum.TextXAlignment.Right,
     Callback = function()
