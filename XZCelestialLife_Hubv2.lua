@@ -7224,6 +7224,9 @@ end
 
 g.vehicle_fly = g.vehicle_fly or false
 g.vehicle_fly_speed = g.vehicle_fly_speed or 3
+g.vehicle_orbit = g.vehicle_orbit or false
+g.vehicle_orbit_radius = g.vehicle_orbit_radius or 3
+g.vehicle_orbit_speed = g.vehicle_orbit_speed or 3
 g.vehiclefly_conns = g.vehiclefly_conns or {}
 g.vehiclefly_control = {f=0,b=0,l=0,r=0,q=0,e=0}
 g.vehiclefly_noclip = g.vehiclefly_noclip or false
@@ -7329,48 +7332,255 @@ g.start_vehicle_fly = g.start_vehicle_fly or function()
             local right = (c.l or 0) + (c.r or 0)
             local up = (c.q or 0) + (c.e or 0)
 
-            bv.Velocity = (cam.CFrame.LookVector * forward + cam.CFrame.RightVector * right + Vector3.new(0, up, 0)) * (45 * g.vehicle_fly_speed)
-        end
-    end)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
-    if not IsMobile then
-        g.vehiclefly_conns.down = UserInputService.InputBegan:Connect(function(i, game_processed)
-            if game_processed then return end
-            if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 1  end
-            if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = -1 end
-            if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = -1 end
-            if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 1  end
-            if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 1  end
-            if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = -1 end
-        end)
+g = g or {}
+g.LocalPlayer = g.LocalPlayer or Players.LocalPlayer
 
-        g.vehiclefly_conns.up = UserInputService.InputEnded:Connect(function(i)
-            if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 0 end
-            if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = 0 end
-            if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = 0 end
-            if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 0 end
-            if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 0 end
-            if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = 0 end
-        end)
-    end
+g.vehicle_fly = g.vehicle_fly or false
+g.vehicle_fly_speed = g.vehicle_fly_speed or 3
+g.vehicle_orbit = g.vehicle_orbit or false
+g.vehicle_orbit_radius = g.vehicle_orbit_radius or 3
+g.vehicle_orbit_speed = g.vehicle_orbit_speed or 3
+g.vehiclefly_conns = g.vehiclefly_conns or {}
+g.vehiclefly_control = g.vehiclefly_control or { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
+g.vehiclefly_noclip = g.vehiclefly_noclip or false
+g.vehiclefly_collisions = g.vehiclefly_collisions or {}
+
+local isMobile = UserInputService.TouchEnabled
+local controlModule
+if isMobile then
+	local ok, mod = pcall(function()
+		return require(g.LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"):WaitForChild("ControlModule"))
+	end)
+	if ok then
+		controlModule = mod
+	end
+end
+
+local function reset_control()
+	g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
+end
+
+g.cleanup = g.cleanup or function()
+	for key, conn in pairs(g.vehiclefly_conns) do
+		pcall(function()
+			conn:Disconnect()
+		end)
+		g.vehiclefly_conns[key] = nil
+	end
+
+	if g.vehiclefly_bv then
+		pcall(function()
+			g.vehiclefly_bv.Velocity = Vector3.zero
+			g.vehiclefly_bv:Destroy()
+		end)
+		g.vehiclefly_bv = nil
+	end
+
+	if g.vehiclefly_bg then
+		pcall(function()
+			g.vehiclefly_bg:Destroy()
+		end)
+		g.vehiclefly_bg = nil
+	end
+
+	reset_control()
+end
+
+g.enable_vehicle_noclip = g.enable_vehicle_noclip or function()
+	if g.vehiclefly_noclip then return end
+	g.vehiclefly_noclip = true
+	g.vehiclefly_collisions = {}
+
+	local car = g.get_vehicle and g.get_vehicle()
+	if not car then return end
+
+	if typeof(g.ToggleNoclip) == "function" then
+		pcall(g.ToggleNoclip, true)
+	end
+
+	for _, desc in ipairs(car:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			g.vehiclefly_collisions[desc] = desc.CanCollide
+			desc.CanCollide = false
+		end
+	end
+end
+
+g.disable_vehicle_noclip = g.disable_vehicle_noclip or function()
+	if not g.vehiclefly_noclip then return end
+	g.vehiclefly_noclip = false
+
+	if typeof(g.ToggleNoclip) == "function" then
+		pcall(g.ToggleNoclip, false)
+	end
+
+	for part, canCollide in pairs(g.vehiclefly_collisions) do
+		if part and part.Parent then
+			part.CanCollide = canCollide
+		end
+	end
+	g.vehiclefly_collisions = {}
+end
+
+local function get_vehicle_base(car)
+	if not car then return nil end
+	if typeof(car) == "Instance" and car:IsA("BasePart") then
+		return car
+	end
+	if car:FindFirstChild("Base") and car.Base:IsA("BasePart") then
+		return car.Base
+	end
+	if car:IsA("Model") and car.PrimaryPart then
+		return car.PrimaryPart
+	end
+	return nil
+end
+
+g.start_vehicle_fly = g.start_vehicle_fly or function()
+	if g.vehiclefly_bg or g.vehiclefly_bv then return end
+
+	local car = g.get_vehicle and g.get_vehicle()
+	local base = get_vehicle_base(car)
+	if not car or not base then
+		g.vehicle_fly = false
+		g.disable_vehicle_noclip()
+		g.cleanup()
+		if typeof(g.notify) == "function" then
+			pcall(g.notify, "Error", "You do not have a Vehicle spawned with a valid Base.", 3)
+		end
+		return
+	end
+
+	local bg = Instance.new("BodyGyro")
+	bg.P = 3e4
+	bg.D = 1e3
+	bg.MaxTorque = Vector3.new(0, 9e9, 0)
+	bg.CFrame = base.CFrame
+	bg.Parent = base
+
+	local bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	bv.Velocity = Vector3.zero
+	bv.Parent = base
+
+	g.vehiclefly_bg = bg
+	g.vehiclefly_bv = bv
+
+	g.vehiclefly_conns.render = RunService.Heartbeat:Connect(function()
+		if not g.vehicle_fly or not base.Parent then
+			if bv and bv.Parent then
+				bv.Velocity = Vector3.zero
+			end
+			reset_control()
+
+			if not base.Parent then
+				if g.main_vehicle_fly_UI_toggle and typeof(g.main_vehicle_fly_UI_toggle.Set) == "function" then
+					pcall(function()
+						g.main_vehicle_fly_UI_toggle:Set(false, false)
+					end)
+				end
+				if typeof(g.stop_vehicle_fly) == "function" then
+					g.stop_vehicle_fly()
+				else
+					g.disable_vehicle_noclip()
+					g.cleanup()
+				end
+			end
+			return
+		end
+
+		base.AssemblyAngularVelocity = Vector3.zero
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+
+		local speed = 45 * (g.vehicle_fly_speed or 3)
+
+		if isMobile and controlModule then
+			local look = cam.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z)
+			bg.CFrame = CFrame.Angles(0, yaw, 0)
+
+			local mv = controlModule:GetMoveVector()
+			local vel = Vector3.zero
+			if mv.X ~= 0 then
+				vel += cam.CFrame.RightVector * (mv.X * speed)
+			end
+			if mv.Z ~= 0 then
+				vel -= cam.CFrame.LookVector * (mv.Z * speed)
+			end
+			bv.Velocity = vel
+		else
+			local look = cam.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z)
+			bg.CFrame = CFrame.Angles(0, yaw, 0)
+
+			local c = g.vehiclefly_control
+			local forward = (c.f or 0) + (c.b or 0)
+			local right = (c.l or 0) + (c.r or 0)
+			local up = (c.q or 0) + (c.e or 0)
+
+			local moveDir = (cam.CFrame.LookVector * forward)
+				+ (cam.CFrame.RightVector * right)
+				+ Vector3.new(0, up, 0)
+
+			if moveDir.Magnitude > 1 then
+				moveDir = moveDir.Unit
+			end
+
+			bv.Velocity = moveDir * speed
+		end
+	end)
+
+	if not isMobile then
+		g.vehiclefly_conns.down = UserInputService.InputBegan:Connect(function(input, game_processed)
+			if game_processed then return end
+			local kc = input.KeyCode
+			if kc == Enum.KeyCode.W then g.vehiclefly_control.f = 1
+			elseif kc == Enum.KeyCode.S then g.vehiclefly_control.b = -1
+			elseif kc == Enum.KeyCode.A then g.vehiclefly_control.l = -1
+			elseif kc == Enum.KeyCode.D then g.vehiclefly_control.r = 1
+			elseif kc == Enum.KeyCode.E then g.vehiclefly_control.q = 1
+			elseif kc == Enum.KeyCode.Q then g.vehiclefly_control.e = -1
+			end
+		end)
+
+		g.vehiclefly_conns.up = UserInputService.InputEnded:Connect(function(input)
+			local kc = input.KeyCode
+			if kc == Enum.KeyCode.W then g.vehiclefly_control.f = 0
+			elseif kc == Enum.KeyCode.S then g.vehiclefly_control.b = 0
+			elseif kc == Enum.KeyCode.A then g.vehiclefly_control.l = 0
+			elseif kc == Enum.KeyCode.D then g.vehiclefly_control.r = 0
+			elseif kc == Enum.KeyCode.E then g.vehiclefly_control.q = 0
+			elseif kc == Enum.KeyCode.Q then g.vehiclefly_control.e = 0
+			end
+		end)
+
+		g.vehiclefly_conns.focus_lost = UserInputService.WindowFocused:Connect(function()
+			reset_control()
+		end)
+	end
 end
 
 g.stop_vehicle_fly = g.stop_vehicle_fly or function()
-    g.vehicle_fly = false
-    g.disable_vehicle_noclip()
-    g.cleanup()
-    g.vehiclefly_control = {f=0,b=0,l=0,r=0,q=0,e=0}
+	g.vehicle_fly = false
+	g.disable_vehicle_noclip()
+	g.cleanup()
 end
 
 g.toggle_vehicle_fly = g.toggle_vehicle_fly or function()
-    if g.vehicle_fly then
-        g.stop_vehicle_fly()
-    else
-        g.vehicle_fly = true
-        g.enable_vehicle_noclip()
-        g.start_vehicle_fly()
-    end
+	if g.vehicle_fly then
+		g.stop_vehicle_fly()
+	else
+		g.vehicle_fly = true
+		g.enable_vehicle_noclip()
+		g.start_vehicle_fly()
+	end		
 end
+				
 
 g.owner_in_game = g.owner_in_game or function(user)
     local target = tostring(user):lower()
@@ -7444,7 +7654,7 @@ g.Pick_Vehicle_Color_Func = g.Pick_Vehicle_Color_Func or function(input)
             )
         end
     end
-
+		
     if not chosen then
         local color_mapper = {
             red = Color3.fromRGB(255,0,0),
@@ -13990,7 +14200,7 @@ Callback = function()
 end})
 
 g.main_vehicle_fly_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
-Name = "Vehicle Fly (YS)",
+Name = "Vehicle Fly",
 Default = g.vehicle_fly or false,
 Flag = "Vehicle_Fly_Toggle_UI",
 Callback = function(state)
@@ -14006,6 +14216,35 @@ Flag = "Vehicle_Fly_Speed",
 Callback = function(val)
     if g.vehicle_fly then g.vehicle_fly_speed = val end
 end}, "Vehicle_Fly_Speed")
+
+-- Vehicles tab: plain circle orbit
+g.main_vehicle_orbit_UI_toggle g.create_ui_element("Toggle", Vehicle_Section, {
+Name = "Vehicle Orbit",
+Default = g.vehicle_orbit or false,
+Flag = "Vehicle_Orbit_Toggle_UI",
+Callback = function(state)
+    g.toggle_vehicle_orbit(state)
+end}, "Vehicle_Orbit_Toggle_UI")
+
+g.create_ui_element("Slider", Vehicle_Section, {
+    Name = "Vehicle Orbit Radius",
+    Desc = "Distance from the center (5 to 150)",
+    Step = 1,
+    Value = { Min = 5, Max = 150, Default = 20 },
+    Flag = "Vehicle_Orbit_Radius"
+    Callback = function(val)
+        if g.vehicle_orbit then g.vehicle_orbit_radius = val end
+end}, "Vehicle_Orbit_Radius")  
+
+g.create_ui_element("Slider", Vehicle_Section, {
+    Name = "Vehicle Orbit Speed",
+    Desc = "How fast the car circles (10 to 999)",
+    Step = 1,
+    Value = { Min = 10, Max = 999, Default = 20 },
+    Flag = "Vehicle_Orbit_Speed"
+    Callback = function(val)
+        if g.vehicle_orbit then g.vehicle_orbit_speed = val end
+end}, "Vehicle_Orbit_Speed")  
 
 g.create_ui_element("Toggle", Vehicle_Section, {
 Name = "Anti Car Fling (YS)",
@@ -16272,7 +16511,7 @@ do
 
     -- Announcement
     task.spawn(function()
-        local text = "------------------//////FLAMES HUB GOLD LOADED (🎩Made by Yadsan_Godverse -- CELESTIAL SYNDICATE ON TOP 🔮 ////////--------------------"
+        local text = "------------------//////CELESTIAL LIFE HUB LOADED (Made by Yadsan_Godverse -- CELESTIAL SYNDICATE ON TOP////////--------------------"
         pcall(function()
             if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
                 local textChannels = TextChatService:FindFirstChild("TextChannels") or TextChatService:WaitForChild("TextChannels", 10)
