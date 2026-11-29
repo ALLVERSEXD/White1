@@ -7228,12 +7228,16 @@ g.vehicle_orbit = g.vehicle_orbit or false
 g.vehicle_orbit_radius = g.vehicle_orbit_radius or 20
 g.vehicle_orbit_speed = g.vehicle_orbit_speed or 20 -- degrees/sec
 g.vehicle_orbit_target = g.vehicle_orbit_target or nil -- optional BasePart / Model / Player / Vector3
+g.vehicle_spin = g.vehicle_spin or false
+g.vehicle_spin_speed = g.vehicle_spin_speed or 25
+g.vehicle_fling = g.vehicle_fling or false
 
 g.vehiclefly_conns = g.vehiclefly_conns or {}
 g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
 g.vehiclefly_noclip = g.vehiclefly_noclip or false
 g.vehiclefly_collisions = g.vehiclefly_collisions or {}
 g.vehiclefly_angle = g.vehiclefly_angle or 0
+g.vehicle_mode_conns = g.vehicle_mode_conns or {}
 
 local controlModule
 if UserInputService.TouchEnabled and g.LocalPlayer then
@@ -7319,11 +7323,29 @@ local function level_cframe_towards(pos, lookAtPos)
     return CFrame.lookAt(pos, pos + flatLook.Unit)
 end
 
+local function clear_vehicle_mode_conns()
+    for key, conn in pairs(g.vehicle_mode_conns) do
+        pcall(function() conn:Disconnect() end)
+        g.vehicle_mode_conns[key] = nil
+    end
+end
+
+local function zero_vehicle_motion(car)
+    local base = get_vehicle_base(car)
+    if base then
+        pcall(function()
+            base.AssemblyLinearVelocity = Vector3.zero
+            base.AssemblyAngularVelocity = Vector3.zero
+        end)
+    end
+end
+
 g.cleanup = g.cleanup or function()
     for key, c in pairs(g.vehiclefly_conns) do
         pcall(function() c:Disconnect() end)
         g.vehiclefly_conns[key] = nil
     end
+    clear_vehicle_mode_conns()
     if g.vehiclefly_bv then
         pcall(function()
             g.vehiclefly_bv.Velocity = Vector3.zero
@@ -7432,7 +7454,10 @@ g.start_vehicle_fly = g.start_vehicle_fly or function()
             boostSimulationRadius()
         end
 
-        base.AssemblyAngularVelocity = Vector3.zero
+        if not g.vehicle_spin and not g.vehicle_fling then
+            base.AssemblyAngularVelocity = Vector3.zero
+        end
+
         local cam = workspace.CurrentCamera
         local bv = g.vehiclefly_bv
         local bg = g.vehiclefly_bg
@@ -7501,7 +7526,7 @@ g.start_vehicle_fly = g.start_vehicle_fly or function()
             if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = -1 end
             if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 1 end
             if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 1 end
-            if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = -1 end
+            if i.KeyCode == Enum.KeyCode.Q then g.vehicle_control.e = -1 end
         end)
 
         g.vehiclefly_conns.up = UserInputService.InputEnded:Connect(function(i)
@@ -7518,6 +7543,8 @@ end
 g.stop_vehicle_fly = g.stop_vehicle_fly or function()
     g.vehicle_fly = false
     g.vehicle_orbit = false
+    g.vehicle_spin = false
+    g.vehicle_fling = false
     g.disable_vehicle_noclip()
     g.cleanup()
     g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
@@ -7547,8 +7574,91 @@ end
 
 g.toggle_vehicle_orbit = g.toggle_vehicle_orbit or function()
     g.set_vehicle_orbit(not g.vehicle_orbit)
-	end
-	
+end
+
+g.set_vehicle_spin = g.set_vehicle_spin or function(enabled)
+    g.vehicle_spin = (enabled == true)
+    clear_vehicle_mode_conns()
+
+    local car = g.get_vehicle and g.get_vehicle()
+    local base = get_vehicle_base and get_vehicle_base(car)
+    if not car or not base then
+        g.vehicle_spin = false
+        if g.main_vehicle_spin_UI_toggle then
+            pcall(function() g.main_vehicle_spin_UI_toggle:Set(false, false) end)
+        end
+        return
+    end
+
+    if not g.vehicle_spin then
+        zero_vehicle_motion(car)
+        if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_fling then
+            g.disable_vehicle_noclip()
+        end
+        return
+    end
+
+    g.enable_vehicle_noclip()
+    boostSimulationRadius()
+
+    g.vehicle_mode_conns.spin = RunService.Heartbeat:Connect(function(dt)
+        if not g.vehicle_spin or not base or not base.Parent then
+            g.set_vehicle_spin(false)
+            return
+        end
+        local spinRate = math.rad(g.vehicle_spin_speed * 18)
+        base.AssemblyAngularVelocity = Vector3.new(0, spinRate, 0)
+    end)
+end
+
+-- Max-power Vehicle Fling (high angular + linear impulse bursts)
+g.set_vehicle_fling = g.set_vehicle_fling or function(enabled)
+    g.vehicle_fling = (enabled == true)
+    clear_vehicle_mode_conns()
+
+    local car = g.get_vehicle and g.get_vehicle()
+    local base = get_vehicle_base and get_vehicle_base(car)
+    if not car or not base then
+        g.vehicle_fling = false
+        if g.main_vehicle_fling_UI_toggle then
+            pcall(function() g.main_vehicle_fling_UI_toggle:Set(false, false) end)
+        end
+        return
+    end
+
+    if not g.vehicle_fling then
+        zero_vehicle_motion(car)
+        if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_spin then
+            g.disable_vehicle_noclip()
+        end
+        return
+    end
+
+    g.enable_vehicle_noclip()
+    boostSimulationRadius()
+
+    local phase = 0
+    g.vehicle_mode_conns.fling = RunService.Heartbeat:Connect(function(dt)
+        if not g.vehicle_fling or not base or not base.Parent then
+            g.set_vehicle_fling(false)
+            return
+        end
+        phase += dt * 45
+        local maxAng = 9999
+        local maxLin = 5000
+        base.AssemblyAngularVelocity = Vector3.new(
+            math.cos(phase) * maxAng,
+            maxAng,
+            math.sin(phase) * maxAng
+        )
+        base.AssemblyLinearVelocity = Vector3.new(
+            math.sin(phase) * maxLin,
+            math.abs(math.cos(phase)) * (maxLin * 0.6),
+            math.cos(phase) * maxLin
+        )
+    end)
+end
+
 g.streamer_mode_script = g.streamer_mode_script or function()
     if g.hidden_loaded then g.notify("Warning", "Streamer Mode script is already loaded.", 3); return end
     loadstring(g.http_get("https://pastebin.com/raw/kVYwGVcy"))()
@@ -14205,6 +14315,35 @@ g.create_ui_element("Slider", Vehicle_Section, {
         g.vehicle_orbit_speed = val
     end
 }, "Vehicle_Orbit_Speed")
+
+g.main_vehicle_spin_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
+    Name = "Vehicle Spin",
+    Default = g.vehicle_spin or false,
+    Flag = "Vehicle_Spin_Toggle_UI",
+    Callback = function(state)
+        g.set_vehicle_spin(state)
+    end
+}, "Vehicle_Spin_Toggle_UI")
+
+g.create_ui_element("Slider", Vehicle_Section, {
+    Name = "Vehicle Spin Speed",
+    Min = 1,
+    Max = 100,
+    Default = g.vehicle_spin_speed or 25,
+    Flag = "Vehicle_Spin_Speed",
+    Callback = function(val)
+        g.vehicle_spin_speed = val
+    end
+}, "Vehicle_Spin_Speed")
+
+g.main_vehicle_fling_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
+    Name = "Vehicle Fling",
+    Default = g.vehicle_fling or false,
+    Flag = "Vehicle_Fling_Toggle_UI",
+    Callback = function(state)
+        g.set_vehicle_fling(state)
+    end
+}, "Vehicle_Fling_Toggle_UI")
 	
 g.create_ui_element("Toggle", Vehicle_Section, {
 Name = "Anti Car Fling (YS)",
