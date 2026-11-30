@@ -83,11 +83,11 @@ local Theme = THEMES.Sun
 NovaUI.Themes = THEMES
 
 NovaUI.Icons = {
-	home = "🏠", user = "👤", users = "👥", settings = "⚙️", grid = "▦", chat = "✉",
-	bolt = "⚡", eye = "👁️", shield = "🛡️", star = "⭐", wifi = "🛜", clock = "🕘",
-	check = "✔️", chevron = "▶️", search = "🔍", plus = "➕", minus = "➖", close = "❌",
-	palette = "🌌", cube = "🧊", server = "🌍", game = "🎮", refresh = "🔃", sun = "☀️",
-	feature = "🔮", dot = "⚫",
+    home = "⌂", user = "☺", users = "☻", settings = "⚙", grid = "▦", chat = "✉",
+	bolt = "⚡", eye = "◉", shield = "⛨", star = "★", wifi = "≋", clock = "◷",
+	check = "✓", chevron = "›", search = "⌕", plus = "+", minus = "–", close = "✕",
+	palette = "◐", cube = "⬢", server = "▤", game = "◈", refresh = "↻", sun = "☀",
+	feature = "☺", dot = "●",
 }
 
 ------------------------------------------------------------------------
@@ -1823,23 +1823,23 @@ end
 function Window:CreateSettingsTab(cfg)
 	cfg = cfg or {}
 	local win = self
-	local tab = self:CreateTab({ Name = "Settings", Icon = "⚙️" })
+	local tab = self:CreateTab({ Name = "Settings", Icon = "settings" })
 
-	local themes = tab:Section({ Title = "Themes", Icon = "🎨", Side = "Left" })
+	local themes = tab:Section({ Title = "Themes", Icon = "palette", Side = "Left" })
 	themes:ThemePicker()
 
-	local ui = tab:Section({ Title = "Interface", Icon = "⚙️", Side = "Left" })
+	local ui = tab:Section({ Title = "Interface", Icon = "settings", Side = "Left" })
 	ui:Slider({ Title = "Panel transparency", Min = 0, Max = 60, Default = math.floor(State.PanelAlpha * 100 + 0.5), Suffix = "%", Flag = "PanelAlpha", Callback = function(v) win:SetPanelAlpha(v / 100) end })
 	ui:Keybind({ Title = "Toggle menu", Default = self.ToggleKey, Flag = "ToggleKey", OnChange = function(k) if k then win.ToggleKey = k end end })
 
-	local cf = tab:Section({ Title = "Configs", Icon = "🌐", Side = "Left" })
+	local cf = tab:Section({ Title = "Configs", Icon = "server", Side = "Left" })
 	local cname = cf:Input({ Placeholder = "Config name", Default = "default" })
 	cf:Actions({
-		{ Title = "Save", Description = "Write config", Icon = "✔️", Callback = function()
+		{ Title = "Save", Description = "Write config", Icon = "check", Callback = function()
 			local ok, err = win:SaveConfig(cname:Get())
 			win:Notify({ Title = ok and "Config saved" or "Save failed", Content = ok and cname:Get() or tostring(err) })
 		end },
-		{ Title = "Load", Description = "Apply config", Icon = "🔃", Callback = function()
+		{ Title = "Load", Description = "Apply config", Icon = "refresh", Callback = function()
 			local ok, err = win:LoadConfig(cname:Get())
 			win:Notify({ Title = ok and "Config loaded" or "Load failed", Content = ok and cname:Get() or tostring(err) })
 		end },
@@ -1883,7 +1883,7 @@ function Window:CreateSettingsTab(cfg)
 		end
 	end })
 	local rejoinConn
-	util:Toggle({ Title = "Auto-rejoin", Description = "Rejoin after a kick or disconnect", Icon = "🔃", Flag = "AutoRejoin", Callback = function(v)
+	util:Toggle({ Title = "Auto-rejoin", Description = "Rejoin after a kick or disconnect", Icon = "refresh", Flag = "AutoRejoin", Callback = function(v)
 		if rejoinConn then
 			rejoinConn:Disconnect()
 			rejoinConn = nil
@@ -1901,7 +1901,7 @@ function Window:CreateSettingsTab(cfg)
 		end
 	end })
 	local saved
-	util:Toggle({ Title = "Lower graphics", Description = "Less lag: no shadows or effects", Icon = "🧊", Flag = "LowGfx", Callback = function(v)
+	util:Toggle({ Title = "Lower graphics", Description = "Less lag: no shadows or effects", Icon = "cube", Flag = "LowGfx", Callback = function(v)
 		pcall(function()
 			if v then
 				saved = { q = settings().Rendering.QualityLevel, s = Lighting.GlobalShadows, fx = {} }
@@ -1923,7 +1923,7 @@ function Window:CreateSettingsTab(cfg)
 		end)
 	end })
 	local oldVol
-	util:Toggle({ Title = "Mute game audio", Description = "Silence the whole game", Icon = "👁️", Flag = "MuteAudio", Callback = function(v)
+	util:Toggle({ Title = "Mute game audio", Description = "Silence the whole game", Icon = "eye", Flag = "MuteAudio", Callback = function(v)
 		pcall(function()
 			local gs = UserSettings():GetService("UserGameSettings")
 			if v then
@@ -1938,7 +1938,7 @@ function Window:CreateSettingsTab(cfg)
 	local srv = tab:Section({ Title = "This server", Icon = "server", Side = "Right" })
 	srv:ServerInfo()
 	srv:Actions({
-		{ Title = "Rejoin", Description = "Same server", Icon = "🔃", Callback = function()
+		{ Title = "Rejoin", Description = "Same server", Icon = "refresh", Callback = function()
 			pcall(function()
 				if #Players:GetPlayers() <= 1 then
 					LocalPlayer:Kick("\nRejoining...")
@@ -1949,7 +1949,7 @@ function Window:CreateSettingsTab(cfg)
 				end
 			end)
 		end },
-		{ Title = "Server hop", Description = "Find a new server", Icon = "🌏", Callback = function()
+		{ Title = "Server hop", Description = "Find a new server", Icon = "server", Callback = function()
 			win:Notify({ Title = "Server hop", Content = "Searching for a server..." })
 			local ok, res = pcall(function()
 				return HttpService:JSONDecode(game:HttpGet(("https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100"):format(game.PlaceId)))
@@ -2469,8 +2469,8 @@ local function MakeAtlasShim()
     local Atlas = {}
     local win
     local ICONS = {
-        ["Main"] = "🔥", ["LocalPlayer"] = "👤", ["Vehicle"] = "bolt", ["Players"] = "👥",
-        ["Private Server"] = "settings", ["Phone"] = "📱", ["Houses"] = "🏠", ["Extras"] = "grid",
+        ["Main"] = "⌂", ["LocalPlayer"] = "user", ["Avatar"] = "user" ["Vehicle"] = "bolt", ["Players"] = "users", ["Commands"] = "terminal",
+        ["Chat"] = "chat", ["Private Server"] = "settings", ["Phone"] = "≋", ["Houses"] = "⌂", ["Extras"] = "grid",
     }
 
     local function wrapSection(nsec)
@@ -12420,7 +12420,7 @@ g.copy_plr_avatar = function(Player)
         return 
     end
 
-    if Player:GetAttribute("bio") == "`~ Celestial Hub Anti Stealer Is Enabled By Yadsan ~`" then g.notify("Warning", "This Player has Yadsan Hub | Anti Stealer enabled!", 3); return end
+    if Player:GetAttribute("bio") == "`~ Celestial•Life Hub Anti Stealer Is Enabled ~`" then g.notify("Warning", "This Player has Celestial•Life Anti Stealer enabled!", 3); return end
     g.clear_avatar()
     fw(0.2)
     local accessories = {}
@@ -13974,6 +13974,8 @@ g.notify("Success", "Now loading UI elements...", 10)
 local Home_Page = UI:CreatePage("Main")
 local Home_Section = Home_Page:CreateSection("Main")
 local LocalPlayer_Section = Home_Page:CreateSection("LocalPlayer")
+local Avatar_Section = Home_Page:CreateSection("Avatar")
+local Features_Section = Home_Page:CreateSection("Features")
 local Vehicle_Section = Home_Page:CreateSection("Vehicle")
 local Players_Section = Home_Page:CreateSection("Players")
 local priv_server_is_in = g.is_in_private_server()
@@ -13984,6 +13986,380 @@ end
 local Phone_Section = Home_Page:CreateSection("Phone")
 local Houses_Section = Home_Page:CreateSection("Houses")
 local Extras_Section = Home_Page:CreateSection("Extras")
+local Commands_Section = Home_Page:CreateSection("Commands")
+local Chat_Section = Home_Page:CreateSection("Chat")
+
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Outfits Manager (Save & Load Outfits)",
+    Callback = function() if g.save_outfits_GUI then g.save_outfits_GUI() end end,
+})
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Free Emotes GUI",
+    Callback = function()
+        if g.FreeEmotes_Enabled then return g.notify("Warning", "Free Emotes GUI already loaded!", 5) end
+        g.FreeEmotes_Enabled = true
+        loadstring(g.http_get("https://pastebin.com/raw/RCj6RJtc"))()
+    end,
+})
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Clear / Reset Avatar",
+    Callback = function() if g.clear_avatar then g.clear_avatar() end end,
+})
+------------------------------------------------------------------------
+-- FEATURES (using g.create_ui_element on Features_Section)
+------------------------------------------------------------------------
+do
+	local g = (getgenv and getgenv()) or _G
+	local Players = game:GetService("Players")
+	local lp = Players.LocalPlayer
+
+	local sizeH, sizeW, sizeHead = 1, 1, 1
+	local autoScale = true
+	local spawnCF = nil
+	local espColor = Color3.fromRGB(255, 175, 36)
+	local espHL = {}
+
+	local function getRoot()
+		local c = lp.Character
+		return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChildWhichIsA("BasePart"))
+	end
+
+	local function safeNotify(title, msg)
+		if type(notify) == "function" then
+			pcall(notify, title, msg)
+		elseif g.notify and type(g.notify) == "function" then
+			pcall(g.notify, title, msg, 4)
+		end
+	end
+
+	local function autoW(h)
+		return math.clamp(tonumber(string.format("%.2f", h * 1.15)) or 1, 0.1, 100)
+	end
+
+	local function autoHead(h)
+		return math.clamp(tonumber(string.format("%.2f", math.sqrt(math.max(h, 0.1)))) or 1, 0.1, 100)
+	end
+
+	local function applySize(h, w, hd)
+		h = tonumber(h) or 1
+		w = tonumber(w) or 1
+		hd = tonumber(hd) or 1
+		if type(g.height_func_setter) == "function" then
+			pcall(g.height_func_setter, h)
+		end
+		if type(g.size_func_setter) == "function" then
+			pcall(g.size_func_setter, w, hd)
+		end
+		local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			pcall(function()
+				local desc = hum:GetAppliedDescription()
+				if desc then
+					desc.HeightScale = h
+					desc.WidthScale = w
+					desc.HeadScale = hd
+					hum:ApplyDescription(desc)
+				end
+			end)
+		end
+		return true, string.format("H %.2f  W %.2f  Head %.2f", h, w, hd)
+	end
+
+	local function sizeNote(ok, msg, tag)
+		safeNotify(ok and "Body Size" or "Body Size failed", ok and (tag or msg) or tostring(msg))
+	end
+
+	local function applyHeight(hh, tag)
+		local ww, hd = sizeW, sizeHead
+		if autoScale then
+			ww, hd = autoW(hh), autoHead(hh)
+		end
+		task.spawn(function()
+			local ok, e = applySize(hh, ww, hd)
+			sizeNote(ok, e, tag or string.format("H %s  W %s  Head %s", hh, ww, hd))
+		end)
+	end
+
+	local function espClear(p)
+		if espHL[p] then
+			pcall(function() espHL[p]:Destroy() end)
+			espHL[p] = nil
+		end
+	end
+
+	local function espAdd(p)
+		if p == lp or not p.Character then return end
+		espClear(p)
+		local hl = Instance.new("Highlight")
+		hl.Adornee = p.Character
+		hl.FillColor = espColor
+		hl.FillTransparency = 0.5
+		hl.OutlineTransparency = 0
+		hl.Parent = p.Character
+		espHL[p] = hl
+	end
+
+	lp.CharacterAdded:Connect(function(char)
+		if spawnCF then
+			task.spawn(function()
+				local hrp = char:WaitForChild("HumanoidRootPart", 8)
+				if hrp and spawnCF then
+					task.wait(0.15)
+					hrp.CFrame = spawnCF
+				end
+			end)
+		end
+	end)
+
+	-- Character toggles
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "RGB Skin",
+		Callback = function(v)
+			if type(g.rainbow_skin) == "function" then
+				pcall(g.rainbow_skin, v)
+			end
+		end,
+	})
+
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "RGB Tool",
+		Callback = function(v)
+			if type(g.rainbow_tool) == "function" then
+				pcall(g.rainbow_tool, v)
+			end
+		end,
+	})
+
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "Flash Invisible",
+		Callback = function(v)
+			g._celestialFlashInvis = v
+			if v then
+				task.spawn(function()
+					while g._celestialFlashInvis do
+						local c = lp.Character
+						if c then
+							for _, p in ipairs(c:GetDescendants()) do
+								if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" then
+									p.LocalTransparencyModifier = 0.85
+								end
+							end
+						end
+						task.wait(0.18)
+						if c then
+							for _, p in ipairs(c:GetDescendants()) do
+								if p:IsA("BasePart") then
+									p.LocalTransparencyModifier = 0
+								end
+							end
+						end
+						task.wait(0.18)
+					end
+				end)
+			else
+				local c = lp.Character
+				if c then
+					for _, p in ipairs(c:GetDescendants()) do
+						if p:IsA("BasePart") then
+							p.LocalTransparencyModifier = 0
+						end
+					end
+				end
+			end
+		end,
+	})
+
+	-- Body Size controls
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "Auto width + head",
+		Default = true,
+		Callback = function(v)
+			autoScale = v
+		end,
+	})
+
+	g.create_ui_element("Input", Features_Section, {
+		Name = "Height Input",
+		PlaceholderText = "Height (0.1 - 10000), type & enter",
+		Callback = function(t)
+			local n = tonumber(t)
+			if not n then return end
+			n = math.clamp(n, 0.1, 10000)
+			sizeH = n
+			applyHeight(n)
+		end,
+	})
+
+	g.create_ui_element("Slider", Features_Section, {
+		Name = "Height",
+		Min = 0.1,
+		Max = 100,
+		Default = 1,
+		Increment = 0.1,
+		Callback = function(v) sizeH = v end,
+	})
+
+	g.create_ui_element("Slider", Features_Section, {
+		Name = "Width",
+		Min = 0.1,
+		Max = 100,
+		Default = 1,
+		Increment = 0.1,
+		Callback = function(v) sizeW = v end,
+	})
+
+	g.create_ui_element("Slider", Features_Section, {
+		Name = "Head",
+		Min = 0.1,
+		Max = 100,
+		Default = 1,
+		Increment = 0.1,
+		Callback = function(v) sizeHead = v end,
+	})
+
+	g.create_ui_element("Button", Features_Section, {
+		Name = "Apply size",
+		Callback = function()
+			applyHeight(sizeH)
+		end,
+	})
+
+	g.create_ui_element("Button", Features_Section, {
+		Name = "Reset size",
+		Callback = function()
+			task.spawn(function()
+				if type(g.reset_to_original_height) == "function" then
+					pcall(g.reset_to_original_height)
+				end
+				local ok, e = applySize(1, 1, 1)
+				sizeNote(ok, e, "Back to normal")
+			end)
+		end,
+	})
+
+	local SIZE_PRESETS = {
+		{ "Normal", 1, 1, 1 },
+		{ "Tall", 3, 4, 3 },
+		{ "Giant", 6, 8, 6 },
+		{ "Titan", 15, 20, 15 },
+		{ "Mega", 30, 40, 30 },
+		{ "Short", 0.6, 1, 0.8 },
+		{ "Custom 59", 59, 79, 59 },
+		{ "Big Head", 1, 1, 3 },
+		{ "Small Head", 3, 4, 1 },
+		{ "Chonky", 2, 4, 2 },
+		{ "Wide", 1, 5, 1 },
+	}
+
+	for _, p in ipairs(SIZE_PRESETS) do
+		g.create_ui_element("Button", Features_Section, {
+			Name = string.format("Size: %s (H%s W%s Hd%s)", p[1], p[2], p[3], p[4]),
+			Callback = function()
+				task.spawn(function()
+					local ok, e = applySize(p[2], p[3], p[4])
+					sizeNote(ok, e, p[1])
+				end)
+			end,
+		})
+	end
+
+	-- Utility controls
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "Player ESP",
+		Callback = function(v)
+			if v then
+				if type(g.enable_player_esp) == "function" then
+					pcall(g.enable_player_esp)
+				else
+					for _, p in ipairs(Players:GetPlayers()) do espAdd(p) end
+				end
+			else
+				if type(g.disable_player_esp) == "function" then
+					pcall(g.disable_player_esp)
+				end
+				for _, p in ipairs(Players:GetPlayers()) do espClear(p) end
+			end
+		end,
+	})
+
+	g.create_ui_element("ColorPicker", Features_Section, {
+		Name = "ESP color",
+		Default = espColor,
+		Callback = function(c)
+			espColor = c
+			for _, h in pairs(espHL) do
+				if h and h.Parent then
+					h.FillColor = c
+				end
+			end
+		end,
+	})
+
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "Anti Invisible Players",
+		Callback = function(v)
+			g.antiInvis = v
+		end,
+	})
+
+	g.create_ui_element("Toggle", Features_Section, {
+		Name = "RGB Street Lights",
+		Callback = function(v)
+			if type(g.toggle_rgb_streetlights) == "function" then
+				pcall(g.toggle_rgb_streetlights, v)
+			end
+		end,
+	})
+
+	g.create_ui_element("Button", Features_Section, {
+		Name = "Set SpawnPoint",
+		Callback = function()
+			local r = getRoot()
+			if r then
+				spawnCF = r.CFrame
+				safeNotify("Spawn", "Spawn point saved. You will respawn here.")
+			end
+		end,
+	})
+
+	g.create_ui_element("Button", Features_Section, {
+		Name = "Clear SpawnPoint",
+		Callback = function()
+			spawnCF = nil
+			safeNotify("Spawn", "Spawn point cleared.")
+		end,
+	})
+	end
+	
+g.create_ui_element("Button", Commands_Section, {
+    Name = "Open Admin Commands Menu",
+    Callback = function() if g.commands_menu_for_administrators_and_staffs then g.commands_menu_for_administrators_and_staffs() end end,
+})
+g.create_ui_element("Button", Commands_Section, {
+    Name = "Load Infinite Yield",
+    Callback = function() if g.infinite_yield then g.infinite_yield() end end,
+})
+g.create_ui_element("Button", Commands_Section, {
+    Name = "Load Infinite Premium",
+    Callback = function() if g.infinite_premium then g.infinite_premium() end end,
+})
+g.create_ui_element("Button", Commands_Section, {
+    Name = "Load Nameless Admin",
+    Callback = function() if g.flames_nameless_admin_ver then g.flames_nameless_admin_ver() end end,
+})
+
+g.create_ui_element("Toggle", Chat_Section, {
+    Name = "Anti Hashtags / Chat Shield",
+    Callback = function(s) if g.toggle_chat_shield then g.toggle_chat_shield(s) end end,
+})
+g.create_ui_element("Button", Chat_Section, {
+    Name = "Open Chat Bypass / Workaround",
+    Callback = function() if g.load_workaround_script then g.load_workaround_script() end end,
+})
+g.create_ui_element("Button", Chat_Section, {
+    Name = "Open Phone Message Sender GUI",
+    Callback = function() if g.send_msg_menu then g.send_msg_menu() end end,
+})
 wait(0.25)
 g.create_ui_element("Button", Home_Section, {
 Name = "Join the Yadsan Hub Discord server.",
