@@ -7222,6 +7222,61 @@ g.Automatically_Complete_WildWood_Event = function()
     end
 end
 
+-- Put this in ServerScriptService as a Script named AvatarServer
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local remote = ReplicatedStorage:FindFirstChild("AvatarRemote")
+if not remote then
+	remote = Instance.new("RemoteFunction")
+	remote.Name = "AvatarRemote"
+	remote.Parent = ReplicatedStorage
+end
+
+local lastCopy = {}
+
+local function getHumanoid(player)
+	local c = player.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+remote.OnServerInvoke = function(player, action, value)
+	if action == "consent" then
+		player:SetAttribute("AllowSync", value == true)
+		return true
+	end
+
+	if action == "copy" then
+		if typeof(value) ~= "Instance" or not value:IsA("Player") then
+			return false, "Invalid player"
+		end
+		if lastCopy[player] and os.clock() - lastCopy[player] < 3 then
+			return false, "Wait a few seconds"
+		end
+
+		local mine, theirs = getHumanoid(player), getHumanoid(value)
+		if not mine or not theirs then
+			return false, "Character not loaded"
+		end
+		lastCopy[player] = os.clock()
+
+		local ok, err = pcall(function()
+			mine:ApplyDescription(theirs:GetAppliedDescription())
+		end)
+		if not ok then
+			warn("Avatar copy failed:", err)
+			return false, "Could not apply avatar"
+		end
+		return true
+	end
+
+	return false, "Unknown action"
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	lastCopy[player] = nil
+end)
+	
 g.vehicle_fly = g.vehicle_fly or false
 g.vehicle_fly_speed = g.vehicle_fly_speed or 3
 g.vehicle_orbit = g.vehicle_orbit or false
@@ -13974,6 +14029,7 @@ g.notify("Success", "Now loading UI elements...", 10)
 local Home_Page = UI:CreatePage("Main")
 local Home_Section = Home_Page:CreateSection("Main")
 local LocalPlayer_Section = Home_Page:CreateSection("LocalPlayer")
+local Avatar_Section = Home_Page:CreateSection("Avatar")
 local Vehicle_Section = Home_Page:CreateSection("Vehicle")
 local Players_Section = Home_Page:CreateSection("Players")
 local priv_server_is_in = g.is_in_private_server()
@@ -14145,6 +14201,365 @@ Callback = function(state)
     end
 end}, "Side_To_Side_Glitch_Smooth_Toggle_UI")
 
+------------------------------------------------------------------------
+-- AVATAR (replace your old Avatar block with this)
+-- Needs: g, Window, g.create_ui_element, and AvatarServer in your game
+------------------------------------------------------------------------
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local LocalPlayer = Players.LocalPlayer
+
+if g.avatar and g.avatar.cleanup then
+	g.avatar.cleanup()
+end
+g.avatar = { target = nil, conns = {}, syncToken = 0 }
+local A = g.avatar
+
+local remote = ReplicatedStorage:WaitForChild("AvatarRemote", 10)
+local syncToggle, spectateToggle, hideToggle
+
+------------------------------------------------------------------------
+-- Helpers
+------------------------------------------------------------------------
+local function notify(title, text)
+	if g.notify then
+		g.notify(title, text, 4)
+	else
+		warn(title .. ": " .. text)
+	end
+end
+
+local function needTarget()
+	local p = A.target
+	if p and p.Parent then
+		return p
+	end
+	notify("Avatar", "Select a player first.")
+	return nil
+end
+
+local function getHumanoid(p)
+	local c = p and p.Character
+	return c and c:FindFirstChildOfClass("Humanoid")
+end
+
+local function getRoot(p)
+	local c = p and p.Character
+	return c and c:FindFirstChild("HumanoidRootPart")
+end
+
+local function getAnimator(p)
+	local h = getHumanoid(p)
+	return h and h:FindFirstChildOfClass("Animator")
+end
+
+local function disconnect(key)
+	if A.conns[key] then
+		A.conns[key]:Disconnect()
+		A.conns[key] = nil
+	end
+end
+
+local function resetToggle(toggle)
+	if toggle then
+		pcall(function() toggle:Set(false) end)
+	end
+end
+
+------------------------------------------------------------------------
+-- Sync animation
+------------------------------------------------------------------------
+local mirrored = {}
+
+local function clearTracks()
+	for _, track in pairs(mirrored) do
+		track:Stop(0.1)
+		track:Destroy()
+	end
+	mirrored = {}
+end
+
+local function stopSync()
+	A.syncToken = A.syncToken + 1
+	disconnect("sync")
+	clearTracks()
+end
+
+local function startSync()
+	stopSync()
+	local first = needTarget()
+	if not first then return false end
+	if not first:GetAttribute("AllowSync") then
+		notify("Sync", first.DisplayName .. " has not allowed syncing.")
+		return false
+	end
+
+	local lastAnimator
+	A.conns.sync = RunService.Heartbeat:Connect(function()
+		local p = A.target
+		if not p or not p.Parent or not p:GetAttribute("AllowSync") then
+			stopSync()
+			resetToggle(syncToggle)
+			return
+		end
+
+		local theirs = getAnimator(p)
+		local mine = getAnimator(LocalPlayer)
+		if not theirs or not mine then return end
+		if mine ~= lastAnimator then
+			clearTracks()
+			lastAnimator = mine
+		end
+
+		local active = {}
+		for _, track in ipairs(theirs:GetPlayingAnimationTracks()) do
+			local anim = track.Animation
+			if anim and anim.AnimationId ~= "" then
+				local id = anim.AnimationId
+				local weight = math.max(track.WeightCurrent, 0.01)
+				active[id] = true
+
+				local copy = mirrored[id]
+				if not copy then
+					local ok, loaded = pcall(function() return mine:LoadAnimation(anim) end)
+					if ok then
+						copy = loaded
+						copy.Priority = Enum.AnimationPriority.Action4
+						mirrored[id] = copy
+					end
+				end
+
+				if copy then
+					if not copy.IsPlaying then
+						copy:Play(0.1, weight, track.Speed)
+					end
+					copy:AdjustSpeed(track.Speed)
+					copy:AdjustWeight(weight, 0.1)
+					if copy.Length > 0 and math.abs(copy.TimePosition - track.TimePosition) > 0.15 then
+						copy.TimePosition = track.TimePosition
+					end
+				end
+			end
+		end
+
+		for id, copy in pairs(mirrored) do
+			if not active[id] and copy.IsPlaying then
+				copy:Stop(0.1)
+			end
+		end
+	end)
+	return true
+end
+
+------------------------------------------------------------------------
+-- Spectate
+------------------------------------------------------------------------
+local function stopSpectate()
+	disconnect("spectate")
+	local h = getHumanoid(LocalPlayer)
+	if h then
+		workspace.CurrentCamera.CameraSubject = h
+	end
+end
+
+local function startSpectate()
+	stopSpectate()
+	if not needTarget() then return false end
+	A.conns.spectate = RunService.RenderStepped:Connect(function()
+		local p = A.target
+		if not p or not p.Parent then
+			stopSpectate()
+			resetToggle(spectateToggle)
+			return
+		end
+		local h = getHumanoid(p)
+		local cam = workspace.CurrentCamera
+		if h and cam.CameraSubject ~= h then
+			cam.CameraSubject = h
+		end
+	end)
+	return true
+end
+
+------------------------------------------------------------------------
+-- Hide (only on your screen)
+------------------------------------------------------------------------
+local hiddenCharacter
+
+local function setVisibility(character, value)
+	for _, part in ipairs(character:GetDescendants()) do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = value
+		end
+	end
+end
+
+local function restoreHidden()
+	if hiddenCharacter then
+		setVisibility(hiddenCharacter, 0)
+		hiddenCharacter = nil
+	end
+end
+
+local function stopHide()
+	disconnect("hide")
+	restoreHidden()
+end
+
+local function startHide()
+	stopHide()
+	if not needTarget() then return false end
+	A.conns.hide = RunService.RenderStepped:Connect(function()
+		local p = A.target
+		if not p or not p.Parent then
+			stopHide()
+			resetToggle(hideToggle)
+			return
+		end
+		local character = p.Character
+		if character ~= hiddenCharacter then
+			restoreHidden()
+			hiddenCharacter = character
+		end
+		if character then
+			setVisibility(character, 1)
+		end
+	end)
+	return true
+end
+
+A.cleanup = function()
+	stopSync()
+	stopSpectate()
+	stopHide()
+	disconnect("removing")
+end
+
+------------------------------------------------------------------------
+-- UI
+------------------------------------------------------------------------
+local AvatarTab = Window:CreateTab({ Name = "Avatar", Icon = "user" })
+
+local listSec = AvatarTab:Section({ Title = "Players", Side = "Left" })
+local Avatar_Section = AvatarTab:Section({ Title = "Avatar", Side = "Right" })
+
+local pinfo = Avatar_Section:PlayerInfo({ Range = 60 })
+
+listSec:PlayerList({ Height = 330, Callback = function(p)
+	A.target = p
+	if pinfo then
+		pinfo:Set(p)
+	end
+end })
+
+A.conns.removing = Players.PlayerRemoving:Connect(function(p)
+	if p == A.target then
+		A.target = nil
+	end
+end)
+
+g.create_ui_element("Button", Avatar_Section, {
+Name = "Copy Avatar",
+Callback = function()
+	local p = needTarget()
+	if not p then return end
+	if not remote then
+		notify("Copy Avatar", "AvatarServer script is missing.")
+		return
+	end
+	local called, ok, message = pcall(function()
+		return remote:InvokeServer("copy", p)
+	end)
+	if called and ok then
+		notify("Copy Avatar", "Copied " .. p.DisplayName)
+	else
+		notify("Copy Avatar failed", tostring(called and message or ok))
+	end
+end,})
+
+syncToggle = g.create_ui_element("Toggle", Avatar_Section, {
+Name = "Sync Anim",
+Default = false,
+Flag = "Avatar_Sync_Anim_Toggle_UI",
+Callback = function(state)
+	if not state then
+		stopSync()
+	elseif not startSync() then
+		task.defer(resetToggle, syncToggle)
+	end
+end}, "Avatar_Sync_Anim_Toggle_UI")
+
+g.create_ui_element("Toggle", Avatar_Section, {
+Name = "Let Others Sync Me",
+Default = false,
+Flag = "Avatar_Allow_Sync_Toggle_UI",
+Callback = function(state)
+	if not remote then
+		notify("Sync", "AvatarServer script is missing.")
+		return
+	end
+	if not pcall(function() remote:InvokeServer("consent", state) end) then
+		notify("Sync", "Could not save your setting.")
+	end
+end}, "Avatar_Allow_Sync_Toggle_UI")
+
+spectateToggle = g.create_ui_element("Toggle", Avatar_Section, {
+Name = "Spectate",
+Default = false,
+Flag = "Avatar_Spectate_Toggle_UI",
+Callback = function(state)
+	if not state then
+		stopSpectate()
+	elseif not startSpectate() then
+		task.defer(resetToggle, spectateToggle)
+	end
+end}, "Avatar_Spectate_Toggle_UI")
+
+hideToggle = g.create_ui_element("Toggle", Avatar_Section, {
+Name = "Hide",
+Default = false,
+Flag = "Avatar_Hide_Toggle_UI",
+Callback = function(state)
+	if not state then
+		stopHide()
+	elseif not startHide() then
+		task.defer(resetToggle, hideToggle)
+	end
+end}, "Avatar_Hide_Toggle_UI")
+
+g.create_ui_element("Button", Avatar_Section, {
+Name = "Go To",
+Callback = function()
+	local p = needTarget()
+	if not p then return end
+	local theirs, mine = getRoot(p), getRoot(LocalPlayer)
+	if theirs and mine then
+		mine.CFrame = theirs.CFrame * CFrame.new(0, 0, 3)
+	end
+end,})
+
+g.create_ui_element("Button", Avatar_Section, {
+Name = "Copy Emote (8s)",
+Callback = function()
+	resetToggle(syncToggle)
+	if startSync() then
+		local token = A.syncToken
+		task.delay(8, function()
+			if A.syncToken == token then
+				stopSync()
+			end
+		end)
+	end
+end,})
+
+g.create_ui_element("Button", Avatar_Section, {
+Name = "Stop Anim",
+Callback = function()
+	stopSync()
+	resetToggle(syncToggle)
+end,})
+	
 g.create_ui_element("Button", Vehicle_Section, {
 Name = "Despawn Vehicle (YS)",
 Callback = function()
