@@ -83,11 +83,11 @@ local Theme = THEMES.Sun
 NovaUI.Themes = THEMES
 
 NovaUI.Icons = {
-	home = "🏠", user = "👤", users = "👥", settings = "⚙️", grid = "▦", chat = "✉",
-	bolt = "⚡", eye = "👁️", shield = "🛡️", star = "⭐", wifi = "🛜", clock = "🕘",
-	check = "✔️", chevron = "▶️", search = "🔍", plus = "➕", minus = "➖", close = "❌",
-	palette = "🌌", cube = "🧊", server = "🌍", game = "🎮", refresh = "🔃", sun = "☀️",
-	feature = "🔮", dot = "⚫",
+	home = "⌂", user = "☺", users = "☻", settings = "⚙", grid = "▦", chat = "✉",
+	bolt = "⚡", eye = "◉", shield = "⛨", star = "★", wifi = "≋", clock = "◷",
+	check = "✓", chevron = "›", search = "⌕", plus = "+", minus = "–", close = "✕",
+	palette = "◐", cube = "⬢", server = "▤", game = "◈", refresh = "↻", sun = "☀",
+	feature = "☺", dot = "●",
 }
 
 ------------------------------------------------------------------------
@@ -2469,8 +2469,8 @@ local function MakeAtlasShim()
     local Atlas = {}
     local win
     local ICONS = {
-        ["Main"] = "🔥", ["LocalPlayer"] = "👤", ["Vehicle"] = "bolt", ["Players"] = "👥",
-        ["Private Server"] = "settings", ["Phone"] = "📱", ["Houses"] = "🏠", ["Extras"] = "grid",
+      ["Main"] = "⌂", ["LocalPlayer"] = "user", ["Avatar"] = "user" ["Vehicle"] = "bolt", ["Players"] = "users", ["Commands"] = "terminal",
+        ["Chat"] = "chat", ["Private Server"] = "settings", ["Phone"] = "≋", ["Houses"] = "⌂", ["Extras"] = "grid",
     }
 
     local function wrapSection(nsec)
@@ -7222,6 +7222,35 @@ g.Automatically_Complete_WildWood_Event = function()
     end
 end
 
+g.avatar_target = g.avatar_target or nil
+g.avatar_hide = g.avatar_hide or false
+g.avatar_sync = g.avatar_sync or false
+g.avatar_spectate = g.avatar_spectate or false
+
+local function get_avatar_target()
+    if g.avatar_target and typeof(g.avatar_target) == "Instance" and g.avatar_target:IsA("Player") then
+        return g.avatar_target
+    end
+    if type(needTarget) == "function" then
+        return needTarget()
+    end
+    return nil
+end
+
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        local p = get_avatar_target()
+        if g.avatar_hide and p and p.Character then
+            for _, part in ipairs(p.Character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.LocalTransparencyModifier = 1
+                end
+            end
+        end
+    end
+end)
+	
 g.vehicle_fly = g.vehicle_fly or false
 g.vehicle_fly_speed = g.vehicle_fly_speed or 3
 g.vehicle_orbit = g.vehicle_orbit or false
@@ -13974,6 +14003,7 @@ g.notify("Success", "Now loading UI elements...", 10)
 local Home_Page = UI:CreatePage("Main")
 local Home_Section = Home_Page:CreateSection("Main")
 local LocalPlayer_Section = Home_Page:CreateSection("LocalPlayer")
+local Avatar_Section = Home_Page:CreateSection("Avatar")
 local Vehicle_Section = Home_Page:CreateSection("Vehicle")
 local Players_Section = Home_Page:CreateSection("Players")
 local priv_server_is_in = g.is_in_private_server()
@@ -14218,6 +14248,167 @@ Callback = function(split)
     if not matched then g.notify("Error", tostring(input) .. " did not match any existing Vehicles.", 15) end
 end}, "Spawn_Vehicle_Input_UI")
 
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Copy Avatar",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local p = ys_get_avatar_target()
+        if not p then return end
+        task.spawn(function()
+            if type(copyAvatar) == "function" then
+                local ok, d = copyAvatar(p)
+                if g.notify then
+                    g.notify(
+                        ok and "Copy Avatar" or "Copy Avatar failed",
+                        ok and ("Copied " .. p.DisplayName .. ": " .. tostring(d)) or tostring(d),
+                        4
+                    )
+                end
+            end
+        end)
+    end
+}, "Avatar_Copy_Avatar_UI")
+
+g.main_avatar_sync_UI_toggle = g.create_ui_element("Toggle", Avatar_Section, {
+    Name = "Sync Anim",
+    Default = g.ys_avatar_sync or false,
+    Flag = "Avatar_Sync_Anim_Toggle_UI",
+    Callback = function(v)
+        g.ys_avatar_sync = (v == true)
+        if g.ys_avatar_sync then
+            local p = ys_get_avatar_target()
+            if not p then
+                g.ys_avatar_sync = false
+                if g.main_avatar_sync_UI_toggle then
+                    pcall(function() g.main_avatar_sync_UI_toggle:Set(false, false) end)
+                end
+                return
+            end
+            if type(startSync) == "function" then
+                startSync(function() return ys_get_avatar_target() end, function()
+                    g.ys_avatar_sync = false
+                    if g.main_avatar_sync_UI_toggle then
+                        pcall(function() g.main_avatar_sync_UI_toggle:Set(false, false) end)
+                    end
+                end)
+            end
+        else
+            if type(stopSync) == "function" then
+                stopSync()
+            end
+        end
+    end
+}, "Avatar_Sync_Anim_Toggle_UI")
+
+g.main_avatar_spectate_UI_toggle = g.create_ui_element("Toggle", Avatar_Section, {
+    Name = "Spectate",
+    Default = g.ys_avatar_spectate or false,
+    Flag = "Avatar_Spectate_Toggle_UI",
+    Callback = function(v)
+        g.ys_avatar_spectate = (v == true)
+        local cam = workspace.CurrentCamera
+        if not cam then return end
+        if g.ys_avatar_spectate then
+            local p = ys_get_avatar_target()
+            local th = p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+            if not th then
+                g.ys_avatar_spectate = false
+                if g.main_avatar_spectate_UI_toggle then
+                    pcall(function() g.main_avatar_spectate_UI_toggle:Set(false, false) end)
+                end
+                return
+            end
+            cam.CameraSubject = th
+        else
+            local h = (g.Humanoid) or (type(getHum) == "function" and getHum())
+            if h then
+                cam.CameraSubject = h
+            end
+        end
+    end
+}, "Avatar_Spectate_Toggle_UI")
+
+g.main_avatar_hide_UI_toggle = g.create_ui_element("Toggle", Avatar_Section, {
+    Name = "Hide",
+    Default = g.ys_avatar_hide or false,
+    Flag = "Avatar_Hide_Toggle_UI",
+    Callback = function(v)
+        g.ys_avatar_hide = (v == true)
+        local p = ys_get_avatar_target()
+        if g.ys_avatar_hide then
+            if not p then
+                g.ys_avatar_hide = false
+                if g.main_avatar_hide_UI_toggle then
+                    pcall(function() g.main_avatar_hide_UI_toggle:Set(false, false) end)
+                end
+            end
+        else
+            local c = p and p.Character
+            if c then
+                for _, part in ipairs(c:GetDescendants()) do
+                    if part:IsA("BasePart") then
+                        part.LocalTransparencyModifier = 0
+                    end
+                end
+            end
+        end
+    end
+}, "Avatar_Hide_Toggle_UI")
+
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Go To",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local p = ys_get_avatar_target()
+        local tr = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+        local r = (g.HumanoidRootPart) or (type(getRoot) == "function" and getRoot())
+        if tr and r then
+            r.CFrame = tr.CFrame * CFrame.new(0, 0, 3)
+        end
+    end
+}, "Avatar_Go_To_UI")
+
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Copy Emote",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        local p = ys_get_avatar_target()
+        if not p then return end
+        if g.main_avatar_sync_UI_toggle then
+            pcall(function() g.main_avatar_sync_UI_toggle:Set(true, true) end)
+        end
+        g.ys_avatar_sync = true
+        if type(startSync) == "function" then
+            startSync(function() return ys_get_avatar_target() end, function()
+                g.ys_avatar_sync = false
+            end)
+        end
+        task.delay(8, function()
+            g.ys_avatar_sync = false
+            if type(stopSync) == "function" then
+                stopSync()
+            end
+            if g.main_avatar_sync_UI_toggle then
+                pcall(function() g.main_avatar_sync_UI_toggle:Set(false, false) end)
+            end
+        end)
+    end
+}, "Avatar_Copy_Emote_UI")
+
+g.create_ui_element("Button", Avatar_Section, {
+    Name = "Stop Anim",
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Callback = function()
+        g.ys_avatar_sync = false
+        if type(stopSync) == "function" then
+            stopSync()
+        end
+        if g.main_avatar_sync_UI_toggle then
+            pcall(function() g.main_avatar_sync_UI_toggle:Set(false, false) end)
+        end
+    end
+}, "Avatar_Stop_Anim_UI")
+	
 g.create_ui_element("Input", Players_Section, {
 Name = "Teleport To Player",
 PlaceholderText = "user or display...",
