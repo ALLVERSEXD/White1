@@ -7225,6 +7225,8 @@ end
 g.vehicle_fly = g.vehicle_fly or false
 g.vehicle_fly_speed = g.vehicle_fly_speed or 3
 g.vehicle_orbit = g.vehicle_orbit or false
+g.vehicle_carpet = g.vehicle_carpet or false
+g.vehicle_orbit_shape = g.vehicle_orbit_shape or "Circle"
 g.vehicle_orbit_radius = g.vehicle_orbit_radius or 20
 g.vehicle_orbit_speed = g.vehicle_orbit_speed or 20 -- degrees/sec
 g.vehicle_orbit_target = g.vehicle_orbit_target or nil -- optional BasePart / Model / Player / Vector3
@@ -7233,430 +7235,479 @@ g.vehicle_spin_speed = g.vehicle_spin_speed or 25
 g.vehicle_fling = g.vehicle_fling or false
 
 g.vehiclefly_conns = g.vehiclefly_conns or {}
-g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
+g.vehiclefly_control = g.vehiclefly_control or { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
 g.vehiclefly_noclip = g.vehiclefly_noclip or false
 g.vehiclefly_collisions = g.vehiclefly_collisions or {}
 g.vehiclefly_angle = g.vehiclefly_angle or 0
 g.vehicle_mode_conns = g.vehicle_mode_conns or {}
 
+local isMobile = UserInputService.TouchEnabled
 local controlModule
-if UserInputService.TouchEnabled and g.LocalPlayer then
-    pcall(function()
-        controlModule = require(
-            g.LocalPlayer:WaitForChild("PlayerScripts")
-                :WaitForChild("PlayerModule")
-                :WaitForChild("ControlModule")
-        )
-    end)
+if isMobile and g.LocalPlayer then
+	pcall(function()
+		controlModule = require(
+			g.LocalPlayer:WaitForChild("PlayerScripts")
+				:WaitForChild("PlayerModule")
+				:WaitForChild("ControlModule")
+		)
+	end)
 end
 
 -- Boost simulation radius when available so vehicle physics/movement stays local
 local function boostSimulationRadius()
-    pcall(function()
-        if type(sethiddenproperty) == "function" and g.LocalPlayer then
-            sethiddenproperty(g.LocalPlayer, "SimulationRadius", math.huge)
-        end
-    end)
-    pcall(function()
-        if type(setsimulationradius) == "function" then
-            setsimulationradius(math.huge, math.huge)
-        end
-    end)
+	pcall(function()
+		if type(sethiddenproperty) == "function" and g.LocalPlayer then
+			sethiddenproperty(g.LocalPlayer, "SimulationRadius", math.huge)
+		end
+	end)
+	pcall(function()
+		if type(setsimulationradius) == "function" then
+			setsimulationradius(math.huge, math.huge)
+		end
+	end)
 end
 
 -- Resolve a reliable root/base part from a vehicle model/instance
 local function get_vehicle_base(car)
-    if not car then return nil end
-    if typeof(car) == "Instance" then
-        if car:IsA("BasePart") then return car end
-        local base = car:FindFirstChild("Base", true)
-        if base and base:IsA("BasePart") then return base end
-        if car:IsA("Model") then
-            if car.PrimaryPart then return car.PrimaryPart end
-            local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
-            if seat then return seat end
-        end
-        return car:FindFirstChildWhichIsA("BasePart", true)
-    end
-    return nil
+	if not car then return nil end
+	if typeof(car) == "Instance" then
+		if car:IsA("BasePart") then return car end
+		local base = car:FindFirstChild("Base", true)
+		if base and base:IsA("BasePart") then return base end
+		if car:IsA("Model") then
+			if car.PrimaryPart then return car.PrimaryPart end
+			local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
+			if seat then return seat end
+		end
+		return car:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return nil
 end
 
 -- Resolve orbit center position (defaults to LocalPlayer HRP or Camera focus)
 local function get_orbit_center()
-    local target = g.vehicle_orbit_target
-    if typeof(target) == "Vector3" then
-        return target
-    elseif typeof(target) == "CFrame" then
-        return target.Position
-    elseif typeof(target) == "Instance" then
-        if target:IsA("BasePart") then
-            return target.Position
-        elseif target:IsA("Model") then
-            return target:GetPivot().Position
-        elseif target:IsA("Player") and target.Character then
-            local hrp = target.Character:FindFirstChild("HumanoidRootPart")
-            if hrp then return hrp.Position end
-        end
-    end
+	local target = g.vehicle_orbit_target
+	if typeof(target) == "Vector3" then
+		return target
+	elseif typeof(target) == "CFrame" then
+		return target.Position
+	elseif typeof(target) == "Instance" then
+		if target:IsA("BasePart") then
+			return target.Position
+		elseif target:IsA("Model") then
+			return target:GetPivot().Position
+		elseif target:IsA("Player") and target.Character then
+			local hrp = target.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then return hrp.Position end
+		end
+	end
 
-    if g.LocalPlayer and g.LocalPlayer.Character then
-        local hrp = g.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then return hrp.Position end
-    end
+	if g.LocalPlayer and g.LocalPlayer.Character then
+		local hrp = g.LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then return hrp.Position end
+	end
 
-    local cam = workspace.CurrentCamera
-    return cam and cam.CFrame.Position or Vector3.zero
+	local cam = workspace.CurrentCamera
+	return cam and cam.CFrame.Position or Vector3.zero
 end
 
 -- Compute circular orbit point
 local function get_circle_point(center, radius, angleRad)
-    local x = math.cos(angleRad) * radius
-    local z = math.sin(angleRad) * radius
-    return Vector3.new(center.X + x, center.Y, center.Z + z)
+	local x = math.cos(angleRad) * radius
+	local z = math.sin(angleRad) * radius
+	return Vector3.new(center.X + x, center.Y, center.Z + z)
+end
+
+-- Compute shaped carpet offset (uses external shapeOffset if defined, otherwise circle)
+local function get_carpet_point(center, radius, angleRad, shape)
+	if typeof(shapeOffset) == "function" then
+		local ok, offset = pcall(shapeOffset, shape or "Circle", angleRad, radius)
+		if ok and typeof(offset) == "Vector3" then
+			return center + offset
+		end
+	end
+	return get_circle_point(center, radius, angleRad)
 end
 
 local function level_cframe_towards(pos, lookAtPos)
-    local flatLook = Vector3.new(lookAtPos.X - pos.X, 0, lookAtPos.Z - pos.Z)
-    if flatLook.Magnitude < 1e-4 then
-        return CFrame.new(pos)
-    end
-    return CFrame.lookAt(pos, pos + flatLook.Unit)
+	local flatLook = Vector3.new(lookAtPos.X - pos.X, 0, lookAtPos.Z - pos.Z)
+	if flatLook.Magnitude < 1e-4 then
+		return CFrame.new(pos)
+	end
+	return CFrame.lookAt(pos, pos + flatLook.Unit)
+end
+
+local function disconnect_mode_conn(key)
+	if g.vehicle_mode_conns[key] then
+		pcall(function() g.vehicle_mode_conns[key]:Disconnect() end)
+		g.vehicle_mode_conns[key] = nil
+	end
 end
 
 local function clear_vehicle_mode_conns()
-    for key, conn in pairs(g.vehicle_mode_conns) do
-        pcall(function() conn:Disconnect() end)
-        g.vehicle_mode_conns[key] = nil
-    end
+	for key, conn in pairs(g.vehicle_mode_conns) do
+		pcall(function() conn:Disconnect() end)
+		g.vehicle_mode_conns[key] = nil
+	end
 end
 
 local function zero_vehicle_motion(car)
-    local base = get_vehicle_base(car)
-    if base then
-        pcall(function()
-            base.AssemblyLinearVelocity = Vector3.zero
-            base.AssemblyAngularVelocity = Vector3.zero
-        end)
-    end
+	local base = get_vehicle_base(car)
+	if base then
+		pcall(function()
+			base.AssemblyLinearVelocity = Vector3.zero
+			base.AssemblyAngularVelocity = Vector3.zero
+		end)
+	end
 end
 
 g.cleanup = g.cleanup or function()
-    for key, c in pairs(g.vehiclefly_conns) do
-        pcall(function() c:Disconnect() end)
-        g.vehiclefly_conns[key] = nil
-    end
-    clear_vehicle_mode_conns()
-    if g.vehiclefly_bv then
-        pcall(function()
-            g.vehiclefly_bv.Velocity = Vector3.zero
-            g.vehiclefly_bv:Destroy()
-        end)
-        g.vehiclefly_bv = nil
-    end
-    if g.vehiclefly_bg then
-        pcall(function()
-            g.vehiclefly_bg:Destroy()
-        end)
-        g.vehiclefly_bg = nil
-    end
+	for key, c in pairs(g.vehiclefly_conns) do
+		pcall(function() c:Disconnect() end)
+		g.vehiclefly_conns[key] = nil
+	end
+	clear_vehicle_mode_conns()
+	if g.vehiclefly_bv then
+		pcall(function()
+			g.vehiclefly_bv.Velocity = Vector3.zero
+			g.vehiclefly_bv:Destroy()
+		end)
+		g.vehiclefly_bv = nil
+	end
+	if g.vehiclefly_bg then
+		pcall(function()
+			g.vehiclefly_bg:Destroy()
+		end)
+		g.vehiclefly_bg = nil
+	end
 end
 
 g.enable_vehicle_noclip = g.enable_vehicle_noclip or function()
-    if g.vehiclefly_noclip then return end
-    g.vehiclefly_noclip = true
-    g.vehiclefly_collisions = {}
-    local car = g.get_vehicle and g.get_vehicle()
-    if not car then return end
-    if g.ToggleNoclip and typeof(g.ToggleNoclip) == "function" then
-        pcall(g.ToggleNoclip, true)
-    end
-    for _, v in ipairs(car:GetDescendants()) do
-        if v:IsA("BasePart") then
-            g.vehiclefly_collisions[v] = v.CanCollide
-            v.CanCollide = false
-        end
-    end
+	if g.vehiclefly_noclip then return end
+	g.vehiclefly_noclip = true
+	g.vehiclefly_collisions = {}
+	local car = g.get_vehicle and g.get_vehicle()
+	if not car then return end
+	if g.ToggleNoclip and typeof(g.ToggleNoclip) == "function" then
+		pcall(g.ToggleNoclip, true)
+	end
+	for _, v in ipairs(car:GetDescendants()) do
+		if v:IsA("BasePart") then
+			g.vehiclefly_collisions[v] = v.CanCollide
+			v.CanCollide = false
+		end
+	end
 end
 
 g.disable_vehicle_noclip = g.disable_vehicle_noclip or function()
-    if not g.vehiclefly_noclip then return end
-    g.vehiclefly_noclip = false
-    if g.ToggleNoclip and typeof(g.ToggleNoclip) == "function" then
-        pcall(g.ToggleNoclip, false)
-    end
-    for part, state in pairs(g.vehiclefly_collisions) do
-        if part and part.Parent then
-            part.CanCollide = state
-        end
-    end
-    g.vehiclefly_collisions = {}
+	if not g.vehiclefly_noclip then return end
+	g.vehiclefly_noclip = false
+	if g.ToggleNoclip and typeof(g.ToggleNoclip) == "function" then
+		pcall(g.ToggleNoclip, false)
+	end
+	for part, state in pairs(g.vehiclefly_collisions) do
+		if part and part.Parent then
+			part.CanCollide = state
+		end
+	end
+	g.vehiclefly_collisions = {}
 end
 
 local function attach_body_movers(base)
-    if g.vehiclefly_bg or g.vehiclefly_bv then return end
+	if g.vehiclefly_bg or g.vehiclefly_bv then return end
 
-    local bg = Instance.new("BodyGyro")
-    bg.P = 3e4
-    bg.D = 1e3
-    bg.MaxTorque = Vector3.new(0, 9e9, 0)
-    bg.CFrame = base.CFrame
-    bg.Parent = base
+	local bg = Instance.new("BodyGyro")
+	bg.P = 3e4
+	bg.D = 1e3
+	bg.MaxTorque = Vector3.new(0, 9e9, 0)
+	bg.CFrame = base.CFrame
+	bg.Parent = base
 
-    local bv = Instance.new("BodyVelocity")
-    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-    bv.Velocity = Vector3.zero
-    bv.Parent = base
+	local bv = Instance.new("BodyVelocity")
+	bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+	bv.Velocity = Vector3.zero
+	bv.Parent = base
 
-    g.vehiclefly_bg = bg
-    g.vehiclefly_bv = bv
+	g.vehiclefly_bg = bg
+	g.vehiclefly_bv = bv
 end
 
 g.start_vehicle_fly = g.start_vehicle_fly or function()
-    local car = g.get_vehicle and g.get_vehicle()
-    local base = get_vehicle_base(car)
-    if not car or not base then
-        g.disable_vehicle_noclip()
-        task.wait()
-        g.cleanup()
-        pcall(function() g.notify("Error", "You do not have a Vehicle spawned.", 3) end)
-        return
-    end
+	local car = g.get_vehicle and g.get_vehicle()
+	local base = get_vehicle_base(car)
+	if not car or not base then
+		g.disable_vehicle_noclip()
+		task.wait()
+		g.cleanup()
+		pcall(function() g.notify("Error", "You do not have a Vehicle spawned.", 3) end)
+		return
+	end
 
-    boostSimulationRadius()
-    attach_body_movers(base)
-    g.vehiclefly_angle = 0
+	boostSimulationRadius()
+	attach_body_movers(base)
+	g.vehiclefly_angle = 0
 
-    local claimTimer = 0
+	local claimTimer = 0
 
-    g.vehiclefly_conns.render = RunService.Heartbeat:Connect(function(dt)
-        local active = g.vehicle_fly or g.vehicle_orbit
-        if not active or not base or not base.Parent then
-            if g.vehiclefly_bv then
-                g.vehiclefly_bv.Velocity = Vector3.zero
-            end
-            g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
-            if not base or not base.Parent then
-                if g.main_vehicle_fly_UI_toggle then
-                    pcall(function() g.main_vehicle_fly_UI_toggle:Set(false, false) end)
-                end
-                if g.stop_vehicle_fly then
-                    g.stop_vehicle_fly()
-                else
-                    g.cleanup()
-                end
-            end
-            return
-        end
+	g.vehiclefly_conns.render = RunService.Heartbeat:Connect(function(dt)
+		local active = g.vehicle_fly or g.vehicle_orbit or g.vehicle_carpet
+		if not active or not base or not base.Parent then
+			if g.vehiclefly_bv then
+				g.vehiclefly_bv.Velocity = Vector3.zero
+			end
+			g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
+			if not base or not base.Parent then
+				if g.main_vehicle_fly_UI_toggle then
+					pcall(function() g.main_vehicle_fly_UI_toggle:Set(false, false) end)
+				end
+				if g.stop_vehicle_fly then
+					g.stop_vehicle_fly()
+				else
+					g.cleanup()
+				end
+			end
+			return
+		end
 
-        claimTimer += dt
-        if claimTimer >= 1.5 then
-            claimTimer = 0
-            boostSimulationRadius()
-        end
+		claimTimer += dt
+		if claimTimer >= 1.5 then
+			claimTimer = 0
+			boostSimulationRadius()
+		end
 
-        if not g.vehicle_spin and not g.vehicle_fling then
-            base.AssemblyAngularVelocity = Vector3.zero
-        end
+		if not g.vehicle_spin and not g.vehicle_fling then
+			base.AssemblyAngularVelocity = Vector3.zero
+		end
 
-        local cam = workspace.CurrentCamera
-        local bv = g.vehiclefly_bv
-        local bg = g.vehiclefly_bg
+		local cam = workspace.CurrentCamera
+		local bv = g.vehiclefly_bv
+		local bg = g.vehiclefly_bg
+		local safeDt = math.min(dt or (1 / 60), 0.1)
 
-        -- Circular Orbit Mode
-        if g.vehicle_orbit then
-            g.vehiclefly_angle += math.rad(g.vehicle_orbit_speed) * dt
-            local center = get_orbit_center()
-            local nextPos = get_circle_point(center, g.vehicle_orbit_radius, g.vehiclefly_angle)
-            local lookTarget = get_circle_point(center, g.vehicle_orbit_radius, g.vehiclefly_angle + 0.08)
-            local targetCF = level_cframe_towards(nextPos, lookTarget)
+		-- Magic Carpet Shaped Orbit Mode
+		if g.vehicle_carpet then
+			g.vehiclefly_angle = (g.vehiclefly_angle + math.rad(g.vehicle_orbit_speed) * safeDt) % (math.pi * 2)
+			local center = get_orbit_center() + Vector3.new(0, 3, 0)
+			local nextPos = get_carpet_point(center, g.vehicle_orbit_radius, g.vehiclefly_angle, g.vehicle_orbit_shape)
+			local lookTarget = get_carpet_point(center, g.vehicle_orbit_radius, (g.vehiclefly_angle + 0.08) % (math.pi * 2), g.vehicle_orbit_shape)
+			local targetCF = level_cframe_towards(nextPos, lookTarget)
 
-            local currentPos = base.Position
-            local delta = targetCF.Position - currentPos
+			local delta = targetCF.Position - base.Position
+			if bg then bg.CFrame = targetCF end
+			if bv then bv.Velocity = (safeDt > 0) and (delta / safeDt) or Vector3.zero end
+			base.AssemblyLinearVelocity = (safeDt > 0) and (delta / safeDt) or Vector3.zero
+			return
+		end
 
-            if bg then
-                bg.CFrame = targetCF
-            end
-            if bv then
-                bv.Velocity = (dt > 0) and (delta / dt) or Vector3.zero
-            end
-            base.AssemblyLinearVelocity = (dt > 0) and (delta / dt) or Vector3.zero
-            return
-        end
+		-- Circular Orbit Mode
+		if g.vehicle_orbit then
+			g.vehiclefly_angle = (g.vehiclefly_angle + math.rad(g.vehicle_orbit_speed) * safeDt) % (math.pi * 2)
+			local center = get_orbit_center()
+			local nextPos = get_circle_point(center, g.vehicle_orbit_radius, g.vehiclefly_angle)
+			local lookTarget = get_circle_point(center, g.vehicle_orbit_radius, g.vehiclefly_angle + 0.08)
+			local targetCF = level_cframe_towards(nextPos, lookTarget)
 
-        -- Standard Flight Mode
-        if not cam then return end
+			local delta = targetCF.Position - base.Position
+			if bg then bg.CFrame = targetCF end
+			if bv then bv.Velocity = (safeDt > 0) and (delta / safeDt) or Vector3.zero end
+			base.AssemblyLinearVelocity = (safeDt > 0) and (delta / safeDt) or Vector3.zero
+			return
+		end
 
-        if IsMobile and controlModule then
-            if bg then bg.CFrame = cam.CFrame end
-            local mv = controlModule:GetMoveVector()
-            local vel = Vector3.zero
-            if mv.X ~= 0 then
-                vel = vel + cam.CFrame.RightVector * (mv.X * (45 * g.vehicle_fly_speed))
-            end
-            if mv.Z ~= 0 then
-                vel = vel - cam.CFrame.LookVector * (mv.Z * (45 * g.vehicle_fly_speed))
-            end
-            if bv then bv.Velocity = vel end
-        else
-            local look = cam.CFrame.LookVector
-            local yaw = math.atan2(-look.X, -look.Z)
-            if bg then
-                bg.CFrame = CFrame.new(base.Position) * CFrame.Angles(0, yaw, 0)
-            end
-            local c = g.vehiclefly_control
-            local forward = (c.f or 0) + (c.b or 0)
-            local right = (c.l or 0) + (c.r or 0)
-            local up = (c.q or 0) + (c.e or 0)
+		-- Standard Flight Mode
+		if not cam then return end
 
-            local dir = cam.CFrame.LookVector * forward
-                + cam.CFrame.RightVector * right
-                + Vector3.new(0, up, 0)
+		if isMobile and controlModule then
+			if bg then bg.CFrame = cam.CFrame end
+			local mv = controlModule:GetMoveVector()
+			local vel = Vector3.zero
+			if mv.X ~= 0 then
+				vel = vel + cam.CFrame.RightVector * (mv.X * (45 * g.vehicle_fly_speed))
+			end
+			if mv.Z ~= 0 then
+				vel = vel - cam.CFrame.LookVector * (mv.Z * (45 * g.vehicle_fly_speed))
+			end
+			if bv then bv.Velocity = vel end
+		else
+			local look = cam.CFrame.LookVector
+			local yaw = math.atan2(-look.X, -look.Z)
+			if bg then
+				bg.CFrame = CFrame.new(base.Position) * CFrame.Angles(0, yaw, 0)
+			end
+			local c = g.vehiclefly_control
+			local forward = (c.f or 0) + (c.b or 0)
+			local right = (c.l or 0) + (c.r or 0)
+			local up = (c.q or 0) + (c.e or 0)
 
-            if bv then
-                bv.Velocity = dir * (45 * g.vehicle_fly_speed)
-            end
-        end
-    end)
+			local dir = cam.CFrame.LookVector * forward
+				+ cam.CFrame.RightVector * right
+				+ Vector3.new(0, up, 0)
 
-    if not IsMobile and not g.vehiclefly_conns.down then
-        g.vehiclefly_conns.down = UserInputService.InputBegan:Connect(function(i, game_processed)
-            if game_processed then return end
-            if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 1 end
-            if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = -1 end
-            if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = -1 end
-            if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 1 end
-            if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 1 end
-            if i.KeyCode == Enum.KeyCode.Q then g.vehicle_control.e = -1 end
-        end)
+			if bv then
+				bv.Velocity = dir * (45 * g.vehicle_fly_speed)
+			end
+		end
+	end)
 
-        g.vehiclefly_conns.up = UserInputService.InputEnded:Connect(function(i)
-            if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 0 end
-            if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = 0 end
-            if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = 0 end
-            if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 0 end
-            if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 0 end
-            if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = 0 end
-        end)
-    end
+	if not isMobile and not g.vehiclefly_conns.down then
+		g.vehiclefly_conns.down = UserInputService.InputBegan:Connect(function(i, game_processed)
+			if game_processed then return end
+			if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 1 end
+			if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = -1 end
+			if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = -1 end
+			if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 1 end
+			if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 1 end
+			if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = -1 end
+		end)
+
+		g.vehiclefly_conns.up = UserInputService.InputEnded:Connect(function(i)
+			if i.KeyCode == Enum.KeyCode.W then g.vehiclefly_control.f = 0 end
+			if i.KeyCode == Enum.KeyCode.S then g.vehiclefly_control.b = 0 end
+			if i.KeyCode == Enum.KeyCode.A then g.vehiclefly_control.l = 0 end
+			if i.KeyCode == Enum.KeyCode.D then g.vehiclefly_control.r = 0 end
+			if i.KeyCode == Enum.KeyCode.E then g.vehiclefly_control.q = 0 end
+			if i.KeyCode == Enum.KeyCode.Q then g.vehiclefly_control.e = 0 end
+		end)
+	end
 end
 
 g.stop_vehicle_fly = g.stop_vehicle_fly or function()
-    g.vehicle_fly = false
-    g.vehicle_orbit = false
-    g.vehicle_spin = false
-    g.vehicle_fling = false
-    g.disable_vehicle_noclip()
-    g.cleanup()
-    g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
+	g.vehicle_fly = false
+	g.vehicle_orbit = false
+	g.vehicle_carpet = false
+	g.vehicle_spin = false
+	g.vehicle_fling = false
+	g.disable_vehicle_noclip()
+	g.cleanup()
+	g.vehiclefly_control = { f = 0, b = 0, l = 0, r = 0, q = 0, e = 0 }
 end
 
-g.toggle_vehicle_fly = g.toggle_vehicle_fly or function()
-    if g.vehicle_fly then
-        g.stop_vehicle_fly()
-    else
-        g.vehicle_fly = true
-        g.enable_vehicle_noclip()
-        g.start_vehicle_fly()
-    end
+g.toggle_vehicle_fly = g.toggle_vehicle_fly or function(state)
+	local targetState = (state ~= nil) and (state == true) or (not g.vehicle_fly)
+	if not targetState then
+		g.stop_vehicle_fly()
+	else
+		g.vehicle_fly = true
+		g.enable_vehicle_noclip()
+		g.start_vehicle_fly()
+	end
 end
 
 g.set_vehicle_orbit = g.set_vehicle_orbit or function(enabled)
-    g.vehicle_orbit = (enabled == true)
-    if g.vehicle_orbit then
-        g.enable_vehicle_noclip()
-        if not g.vehiclefly_conns.render then
-            g.start_vehicle_fly()
-        end
-    elseif not g.vehicle_fly then
-        g.stop_vehicle_fly()
-    end
+	g.vehicle_orbit = (enabled == true)
+	if g.vehicle_orbit then
+		g.vehicle_carpet = false
+		g.enable_vehicle_noclip()
+		if not g.vehiclefly_conns.render then
+			g.start_vehicle_fly()
+		end
+	elseif not g.vehicle_fly and not g.vehicle_carpet then
+		g.stop_vehicle_fly()
+	end
+end
+
+g.set_magic_carpet = g.set_magic_carpet or function(enabled)
+	g.vehicle_carpet = (enabled == true)
+	if g.vehicle_carpet then
+		g.vehicle_orbit = false
+		g.enable_vehicle_noclip()
+		if not g.vehiclefly_conns.render then
+			g.start_vehicle_fly()
+		end
+	elseif not g.vehicle_fly and not g.vehicle_orbit then
+		g.stop_vehicle_fly()
+	end
 end
 
 g.toggle_vehicle_orbit = g.toggle_vehicle_orbit or function()
-    g.set_vehicle_orbit(not g.vehicle_orbit)
+	g.set_vehicle_orbit(not g.vehicle_orbit)
 end
 
 g.set_vehicle_spin = g.set_vehicle_spin or function(enabled)
-    g.vehicle_spin = (enabled == true)
-    clear_vehicle_mode_conns()
+	g.vehicle_spin = (enabled == true)
+	disconnect_mode_conn("spin")
 
-    local car = g.get_vehicle and g.get_vehicle()
-    local base = get_vehicle_base and get_vehicle_base(car)
-    if not car or not base then
-        g.vehicle_spin = false
-        if g.main_vehicle_spin_UI_toggle then
-            pcall(function() g.main_vehicle_spin_UI_toggle:Set(false, false) end)
-        end
-        return
-    end
+	local car = g.get_vehicle and g.get_vehicle()
+	local base = get_vehicle_base and get_vehicle_base(car)
+	if not car or not base then
+		g.vehicle_spin = false
+		if g.main_vehicle_spin_UI_toggle then
+			pcall(function() g.main_vehicle_spin_UI_toggle:Set(false, false) end)
+		end
+		return
+	end
 
-    if not g.vehicle_spin then
-        zero_vehicle_motion(car)
-        if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_fling then
-            g.disable_vehicle_noclip()
-        end
-        return
-    end
+	if not g.vehicle_spin then
+		if not g.vehicle_fling then
+			zero_vehicle_motion(car)
+		end
+		if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_carpet and not g.vehicle_fling then
+			g.disable_vehicle_noclip()
+		end
+		return
+	end
 
-    g.enable_vehicle_noclip()
-    boostSimulationRadius()
+	g.enable_vehicle_noclip()
+	boostSimulationRadius()
 
-    g.vehicle_mode_conns.spin = RunService.Heartbeat:Connect(function(dt)
-        if not g.vehicle_spin or not base or not base.Parent then
-            g.set_vehicle_spin(false)
-            return
-        end
-        local spinRate = math.rad(g.vehicle_spin_speed * 18)
-        base.AssemblyAngularVelocity = Vector3.new(0, spinRate, 0)
-    end)
+	g.vehicle_mode_conns.spin = RunService.Heartbeat:Connect(function(dt)
+		if not g.vehicle_spin or not base or not base.Parent then
+			g.set_vehicle_spin(false)
+			return
+		end
+		local spinRate = math.rad(g.vehicle_spin_speed * 18)
+		base.AssemblyAngularVelocity = Vector3.new(0, spinRate, 0)
+	end)
 end
 
 -- Max-power Vehicle Fling (high angular + linear impulse bursts)
 g.set_vehicle_fling = g.set_vehicle_fling or function(enabled)
-    g.vehicle_fling = (enabled == true)
-    clear_vehicle_mode_conns()
+	g.vehicle_fling = (enabled == true)
+	disconnect_mode_conn("fling")
 
-    local car = g.get_vehicle and g.get_vehicle()
-    local base = get_vehicle_base and get_vehicle_base(car)
-    if not car or not base then
-        g.vehicle_fling = false
-        if g.main_vehicle_fling_UI_toggle then
-            pcall(function() g.main_vehicle_fling_UI_toggle:Set(false, false) end)
-        end
-        return
-    end
+	local car = g.get_vehicle and g.get_vehicle()
+	local base = get_vehicle_base and get_vehicle_base(car)
+	if not car or not base then
+		g.vehicle_fling = false
+		if g.main_vehicle_fling_UI_toggle then
+			pcall(function() g.main_vehicle_fling_UI_toggle:Set(false, false) end)
+		end
+		return
+	end
 
-    if not g.vehicle_fling then
-        zero_vehicle_motion(car)
-        if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_spin then
-            g.disable_vehicle_noclip()
-        end
-        return
-    end
+	if not g.vehicle_fling then
+		if not g.vehicle_spin then
+			zero_vehicle_motion(car)
+		end
+		if not g.vehicle_fly and not g.vehicle_orbit and not g.vehicle_carpet and not g.vehicle_spin then
+			g.disable_vehicle_noclip()
+		end
+		return
+	end
 
-    g.enable_vehicle_noclip()
-    boostSimulationRadius()
+	g.enable_vehicle_noclip()
+	boostSimulationRadius()
 
-    local phase = 0
-    g.vehicle_mode_conns.fling = RunService.Heartbeat:Connect(function(dt)
-        if not g.vehicle_fling or not base or not base.Parent then
-            g.set_vehicle_fling(false)
-            return
-        end
-        phase += dt * 45
-        local maxAng = 9999
-        local maxLin = 5000
-        base.AssemblyAngularVelocity = Vector3.new(
-            math.cos(phase) * maxAng,
-            maxAng,
-            math.sin(phase) * maxAng
-        )
-        base.AssemblyLinearVelocity = Vector3.new(
-            math.sin(phase) * maxLin,
-            math.abs(math.cos(phase)) * (maxLin * 0.6),
-            math.cos(phase) * maxLin
-        )
-    end)
+	local phase = 0
+	g.vehicle_mode_conns.fling = RunService.Heartbeat:Connect(function(dt)
+		if not g.vehicle_fling or not base or not base.Parent then
+			g.set_vehicle_fling(false)
+			return
+		end
+		phase += dt * 45
+		local maxAng = 9999
+		local maxLin = 5000
+		base.AssemblyAngularVelocity = Vector3.new(
+			math.cos(phase) * maxAng,
+			maxAng,
+			math.sin(phase) * maxAng
+		)
+		base.AssemblyLinearVelocity = Vector3.new(
+			math.sin(phase) * maxLin,
+			math.abs(math.cos(phase)) * (maxLin * 0.6),
+			math.cos(phase) * maxLin
+		)
+	end)
 end
 
 g.streamer_mode_script = g.streamer_mode_script or function()
@@ -14336,6 +14387,113 @@ g.create_ui_element("Slider", Vehicle_Section, {
     end
 }, "Vehicle_Spin_Speed")
 
+g.main_vehicle_carpet_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
+	Name = "Magic Carpet Orbit",
+	Default = g.vehicle_carpet_enabled or false,
+	Flag = "Magic_Carpet_Orbit_Toggle_UI",
+	Callback = function(state)
+		g.vehicle_carpet_enabled = state
+		if typeof(g.set_magic_carpet) == "function" then
+			g.set_magic_carpet(state)
+		elseif typeof(g.set_vehicle_orbit) == "function" then
+			g.set_vehicle_orbit(state)
+		end
+	end
+}, "Magic_Carpet_Orbit_Toggle_UI")
+
+g.main_vehicle_stand_carpet_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
+	Name = "Stand-on-Carpet",
+	Default = false,
+	Flag = "Stand_On_Carpet_Toggle_UI",
+	Callback = function(state)
+		if state then
+			local center = nil
+			local ok = startVehicleMode("Stand", function(car, root, dt)
+				local myHRP = getHRP()
+				local hum = getHum()
+				if not myHRP or not hum or not car or not car.Parent then return end
+				if not center then
+					center = myHRP.Position + Vector3.new(0, 3, 0)
+				end
+
+				local safeDt = math.min(dt or (1 / 60), 0.1)
+				local speed = tonumber(g.vehicle_orbit_speed) or 20
+				local radius = tonumber(g.vehicle_orbit_radius) or 20
+				local shape = g.vehicle_orbit_shape or "Circle"
+
+				local angularStep = math.clamp(safeDt * (speed / 10), 0, math.pi * 0.25)
+				VM.angle = ((VM.angle or 0) + angularStep) % (math.pi * 2)
+
+				local o1 = shapeOffset(shape, VM.angle, radius)
+				local o2 = shapeOffset(shape, (VM.angle + 0.05) % (math.pi * 2), radius)
+				local pos = center + o1
+				local ahead = center + o2
+				if (ahead - pos).Magnitude < 0.01 then
+					ahead = pos + Vector3.new(0, 0, 1)
+				end
+
+				local lookCF = CFrame.lookAt(pos, ahead)
+				moveCarToCFrame(car, root, lookCF, safeDt)
+
+				local _, size = car:GetBoundingBox()
+				local up = (size.Y * 0.5) + 3.2
+				local targetPlayerCF = CFrame.new(pos + Vector3.new(0, up, 0)) * CFrame.Angles(0, select(2, lookCF:ToEulerAnglesYXZ()), 0)
+				local deltaP = targetPlayerCF.Position - myHRP.Position
+
+				myHRP.CFrame = targetPlayerCF
+				myHRP.AssemblyLinearVelocity = safeDt > 0 and (deltaP / safeDt) or Vector3.zero
+				myHRP.AssemblyAngularVelocity = Vector3.zero
+			end)
+
+			if not ok then
+				safeSetToggle(g.main_vehicle_stand_carpet_UI_toggle, false)
+				safeSetToggle(VM.toggles.Stand, false)
+			end
+		elseif VM.mode == "Stand" then
+			stopVehicleMode()
+		end
+	end
+}, "Stand_On_Carpet_Toggle_UI")
+
+VM.toggles.Stand = g.main_vehicle_stand_carpet_UI_toggle
+
+g.create_ui_element("Dropdown", Vehicle_Section, {
+	Name = "Carpet Orbit Shape",
+	Values = {
+		"Circle", "Oval", "Star", "Hexagon", "Rectangle", "Triangle",
+		"Heart", "Arrow", "Parallelogram", "Trapezoid", "Kite",
+		"Cube", "Sphere", "Cone", "Cylinder", "Pyramid"
+	},
+	Default = g.vehicle_orbit_shape or "Circle",
+	Flag = "Carpet_Orbit_Shape_UI",
+	Callback = function(val)
+		if typeof(val) == "table" then val = val[1] end
+		g.vehicle_orbit_shape = val or "Circle"
+	end
+}, "Carpet_Orbit_Shape_UI")
+
+g.create_ui_element("Slider", Vehicle_Section, {
+	Name = "Carpet Radius",
+	Min = 5,
+	Max = 150,
+	Default = g.vehicle_orbit_radius or 20,
+	Flag = "Carpet_Radius_UI",
+	Callback = function(val)
+		g.vehicle_orbit_radius = safeNum(val, 20)
+	end
+}, "Carpet_Radius_UI")
+
+g.create_ui_element("Slider", Vehicle_Section, {
+	Name = "Carpet Speed",
+	Min = 10,
+	Max = 999,
+	Default = g.vehicle_orbit_speed or 20,
+	Flag = "Carpet_Speed_UI",
+	Callback = function(val)
+		g.vehicle_orbit_speed = safeNum(val, 20)
+	end
+}, "Carpet_Speed_UI")
+
 g.main_vehicle_fling_UI_toggle = g.create_ui_element("Toggle", Vehicle_Section, {
     Name = "Vehicle Fling",
     Default = g.vehicle_fling or false,
@@ -14565,6 +14723,7 @@ Flag = "Vehicle_ESP_Toggle_UI",
 Callback = function(state)
     g.vehicle_esp_toggle(state)
 end}, "Vehicle_ESP_Toggle_UI")
+
 
 g.create_ui_element("Input", Players_Section, {
 Name = "Orbit Player (YS)",
