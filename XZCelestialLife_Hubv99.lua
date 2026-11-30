@@ -7222,34 +7222,323 @@ g.Automatically_Complete_WildWood_Event = function()
     end
 end
 
-g.avatar_target = g.avatar_target or nil
-g.avatar_hide = g.avatar_hide or false
-g.avatar_sync = g.avatar_sync or false
-g.avatar_spectate = g.avatar_spectate or false
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
-local function get_avatar_target()
-    if g.avatar_target and typeof(g.avatar_target) == "Instance" and g.avatar_target:IsA("Player") then
-        return g.avatar_target
-    end
-    if type(needTarget) == "function" then
-        return needTarget()
-    end
-    return nil
+local lp = Players.LocalPlayer
+local remotes = ReplicatedStorage:WaitForChild("AvatarRemotes")
+local copyRemote = remotes:WaitForChild("Copy")
+local syncRemote = remotes:WaitForChild("Sync")
+
+local function create_ui_element(class, props, parent)
+	local obj = Instance.new(class)
+	if obj:IsA("GuiObject") then
+		obj.BorderSizePixel = 0
+		obj.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+	end
+	if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+		obj.Font = Enum.Font.Gotham
+		obj.TextSize = 14
+		obj.TextColor3 = Color3.new(1, 1, 1)
+		obj.TextWrapped = true
+	end
+	for key, value in pairs(props) do
+		obj[key] = value
+	end
+	obj.Parent = parent
+	return obj
 end
 
-task.spawn(function()
-    while true do
-        task.wait(0.3)
-        local p = get_avatar_target()
-        if g.avatar_hide and p and p.Character then
-            for _, part in ipairs(p.Character:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    part.LocalTransparencyModifier = 1
-                end
-            end
-        end
-    end
+local gui = create_ui_element("ScreenGui", { Name = "AvatarTab", ResetOnSpawn = false }, lp:WaitForChild("PlayerGui"))
+local toggle = create_ui_element("TextButton", { Text = "Avatar", Size = UDim2.fromOffset(80, 32), Position = UDim2.new(0, 10, 0.5, -16) }, gui)
+local main = create_ui_element("Frame", { Size = UDim2.fromOffset(420, 376), Position = UDim2.new(0.5, -210, 0.5, -188), Visible = false }, gui)
+local list = create_ui_element("ScrollingFrame", {
+	Size = UDim2.new(0, 150, 1, -16), Position = UDim2.fromOffset(8, 8),
+	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarThickness = 4,
+}, main)
+create_ui_element("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.Name }, list)
+
+local info = create_ui_element("TextLabel", { Text = "Select a player", Size = UDim2.new(1, -174, 0, 70), Position = UDim2.fromOffset(166, 8) }, main)
+local status = create_ui_element("TextLabel", { Text = "", Size = UDim2.new(1, -174, 0, 40), Position = UDim2.new(0, 166, 1, -48) }, main)
+
+local function button(text, y)
+	return create_ui_element("TextButton", {
+		Text = text, Size = UDim2.new(1, -174, 0, 32), Position = UDim2.fromOffset(166, y),
+		BackgroundColor3 = Color3.fromRGB(65, 65, 80),
+	}, main)
+end
+local copyBtn = button("Copy avatar", 86)
+local syncBtn = button("Ask to sync emotes", 124)
+local stopBtn = button("Stop all sync", 162)
+local spectateBtn = button("Spectate", 200)
+local hideBtn = button("Hide / show", 238)
+local goBtn = button("Go to", 276)
+
+local ask = create_ui_element("Frame", { Size = UDim2.fromOffset(280, 90), Position = UDim2.new(0.5, -140, 0, 60), Visible = false, ZIndex = 5 }, gui)
+local askText = create_ui_element("TextLabel", { Size = UDim2.new(1, 0, 0, 48), ZIndex = 6 }, ask)
+local yes = create_ui_element("TextButton", { Text = "Allow", Size = UDim2.new(0.5, -12, 0, 30), Position = UDim2.fromOffset(8, 52), ZIndex = 6, BackgroundColor3 = Color3.fromRGB(50, 120, 70) }, ask)
+local no = create_ui_element("TextButton", { Text = "Deny", Size = UDim2.new(0.5, -12, 0, 30), Position = UDim2.new(0.5, 4, 0, 52), ZIndex = 6, BackgroundColor3 = Color3.fromRGB(140, 55, 55) }, ask)
+
+local selected, spectating, asker
+local hidden = {}
+
+local function humanoidOf(p)
+	return p and p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+end
+
+local function needTarget()
+	if not selected or selected.Parent ~= Players then
+		status.Text = "Pick someone from the list first"
+		return nil
+	end
+	return selected
+end
+
+-- ===== emote sync (runs only after the other player allows it) =====
+local syncConn, tracks, syncChar = nil, {}, nil
+
+local function dropTracks()
+	for id, t in pairs(tracks) do
+		t:Stop(0.15)
+		t:Destroy()
+		tracks[id] = nil
+	end
+end
+
+local function stopSync()
+	if syncConn then
+		syncConn:Disconnect()
+		syncConn = nil
+	end
+	dropTracks()
+	syncChar = nil
+end
+
+local function startSync(leader)
+	stopSync()
+	syncConn = RunService.Heartbeat:Connect(function()
+		local mine, theirs = humanoidOf(lp), humanoidOf(leader)
+		local myAnim = mine and mine:FindFirstChildOfClass("Animator")
+		local theirAnim = theirs and theirs:FindFirstChildOfClass("Animator")
+		if not (myAnim and theirAnim) then
+			return
+		end
+		if lp.Character ~= syncChar then
+			dropTracks()
+			syncChar = lp.Character
+		end
+		local playing = {}
+		for _, source in ipairs(theirAnim:GetPlayingAnimationTracks()) do
+			local id = source.Animation and source.Animation.AnimationId
+			-- Action priority and up = emotes; walking and idle stay your own
+			if id and id ~= "" and source.Priority.Value >= Enum.AnimationPriority.Action.Value
+				and source.Priority ~= Enum.AnimationPriority.Core then
+				playing[id] = true
+				local t = tracks[id]
+				if not t then
+					local animation = Instance.new("Animation")
+					animation.AnimationId = id
+					local ok, loaded = pcall(myAnim.LoadAnimation, myAnim, animation)
+					if ok then
+						t = loaded
+						t.Priority = source.Priority
+						t.Looped = source.Looped
+						tracks[id] = t
+						t:Play(0.1, 1, source.Speed)
+						t.TimePosition = source.TimePosition
+					end
+				elseif t.IsPlaying then
+					t:AdjustSpeed(source.Speed)
+					if math.abs(t.TimePosition - source.TimePosition) > 0.35 then
+						t.TimePosition = source.TimePosition
+					end
+				end
+			end
+		end
+		for id, t in pairs(tracks) do
+			if not playing[id] then
+				t:Stop(0.15)
+				t:Destroy()
+				tracks[id] = nil
+			end
+		end
+	end)
+end
+
+-- ===== spectate =====
+local function stopSpectate()
+	spectating = nil
+	spectateBtn.Text = "Spectate"
+	local mine = humanoidOf(lp)
+	if mine then
+		workspace.CurrentCamera.CameraSubject = mine
+	end
+end
+
+-- ===== hide =====
+local function setHidden(p, value)
+	if p.Character then
+		for _, part in ipairs(p.Character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.LocalTransparencyModifier = value and 1 or 0
+			end
+		end
+	end
+end
+
+RunService.RenderStepped:Connect(function()
+	for p in pairs(hidden) do
+		setHidden(p, true)
+	end
+	if not spectating then
+		return
+	end
+	local theirs = humanoidOf(spectating)
+	if spectating.Parent ~= Players then
+		stopSpectate()
+	elseif theirs then
+		workspace.CurrentCamera.CameraSubject = theirs
+	end
 end)
+
+-- ===== list =====
+local function select(p)
+	selected = p
+	info.Text = p and string.format("%s (@%s)\nUser ID: %d\nAccount age: %d days", p.DisplayName, p.Name, p.UserId, p.AccountAge) or "Select a player"
+end
+
+local rows = {}
+local function addPlayer(p)
+	if p == lp or rows[p] then
+		return
+	end
+	rows[p] = create_ui_element("TextButton", { Name = p.Name, Text = p.DisplayName, Size = UDim2.new(1, -6, 0, 28), BackgroundColor3 = Color3.fromRGB(65, 65, 80) }, list)
+	rows[p].Activated:Connect(function()
+		select(p)
+	end)
+end
+
+Players.PlayerAdded:Connect(addPlayer)
+Players.PlayerRemoving:Connect(function(p)
+	if rows[p] then
+		rows[p]:Destroy()
+		rows[p] = nil
+	end
+	hidden[p] = nil
+	if selected == p then
+		select(nil)
+	end
+	if spectating == p then
+		stopSpectate()
+	end
+end)
+for _, p in ipairs(Players:GetPlayers()) do
+	addPlayer(p)
+end
+
+-- ===== buttons and server messages =====
+toggle.Activated:Connect(function()
+	main.Visible = not main.Visible
+end)
+
+copyBtn.Activated:Connect(function()
+	local p = needTarget()
+	if p then
+		local _, message = copyRemote:InvokeServer(p)
+		status.Text = message
+	end
+end)
+
+syncBtn.Activated:Connect(function()
+	local p = needTarget()
+	if p then
+		status.Text = "Request sent"
+		syncRemote:FireServer("request", p)
+	end
+end)
+
+stopBtn.Activated:Connect(function()
+	stopSync()
+	syncRemote:FireServer("stop")
+	status.Text = "Sync stopped"
+end)
+
+spectateBtn.Activated:Connect(function()
+	if spectating then
+		stopSpectate()
+		return
+	end
+	local p = needTarget()
+	if p then
+		spectating = p
+		spectateBtn.Text = "Stop spectating"
+	end
+end)
+
+hideBtn.Activated:Connect(function()
+	local p = needTarget()
+	if not p then
+		return
+	end
+	if hidden[p] then
+		hidden[p] = nil
+		setHidden(p, false)
+		status.Text = "Showing " .. p.DisplayName
+	else
+		hidden[p] = true
+		status.Text = "Hiding " .. p.DisplayName
+	end
+end)
+
+goBtn.Activated:Connect(function()
+	local p = needTarget()
+	if not p then
+		return
+	end
+	local mine = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+	local theirs = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	if mine and theirs then
+		lp.Character:PivotTo(theirs.CFrame * CFrame.new(0, 0, 3))
+	else
+		status.Text = "Character not loaded"
+	end
+end)
+
+local function answer(action)
+	if asker then
+		syncRemote:FireServer(action, asker)
+	end
+	asker = nil
+	ask.Visible = false
+end
+yes.Activated:Connect(function()
+	answer("accept")
+end)
+no.Activated:Connect(function()
+	answer("deny")
+end)
+
+syncRemote.OnClientEvent:Connect(function(kind, data)
+	if kind == "ask" then
+		asker = data
+		askText.Text = data.DisplayName .. " wants to sync with your emotes"
+		ask.Visible = true
+	elseif kind == "expired" then
+		asker = nil
+		ask.Visible = false
+	elseif kind == "start" then
+		startSync(data)
+		status.Text = "Syncing with " .. data.DisplayName
+	elseif kind == "stop" then
+		stopSync()
+		status.Text = "Sync stopped"
+	elseif kind == "info" then
+		status.Text = data
+	end
+end)
+
+g.avatar = { gui = gui, select = select, stopSync = stopSync, stopSpectate = stopSpectate }
 	
 g.vehicle_fly = g.vehicle_fly or false
 g.vehicle_fly_speed = g.vehicle_fly_speed or 3
