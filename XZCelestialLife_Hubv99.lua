@@ -2469,8 +2469,8 @@ local function MakeAtlasShim()
     local Atlas = {}
     local win
     local ICONS = {
-      ["Main"] = "⌂", ["LocalPlayer"] = "user", ["Avatar"] = "user" ["Vehicle"] = "bolt", ["Players"] = "users", ["Commands"] = "terminal",
-        ["Chat"] = "chat", ["Private Server"] = "settings", ["Phone"] = "≋", ["Houses"] = "⌂", ["Extras"] = "grid",
+      ["Main"] = "⌂", ["LocalPlayer"] = "user", ["Avatar"] = "user" ["Vehicle"] = "bolt", ["Players"] = "users",
+	  ["Private Server"] = "settings", ["Phone"] = "≋", ["Houses"] = "⌂", ["Extras"] = "grid",
     }
 
     local function wrapSection(nsec)
