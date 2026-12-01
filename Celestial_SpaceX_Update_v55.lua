@@ -3103,7 +3103,7 @@ task.spawn(function()
 		shock(0.26, 1100, 1.2, CYAN)
 		sparks(24)
 		shakeMag = 9 * k
-		-- 3.0 - 3.5 : M O N K Z slam in
+		-- 3.0 - 3.5 : Y A D S A N slam in
 		for i = 1, #LET do
 			if not at(3.0 + 0.12 * (i - 1)) then return end
 			slam(i)
@@ -4202,8 +4202,8 @@ end
 local roleOf
 do
 local TAGS = {
-	theredauth0r = { title = "HUB ADMIN", colors = { Color3.fromRGB(130, 190, 255), Color3.fromRGB(4, 6, 11) }, text = { Color3.fromRGB(245, 248, 255), Color3.fromRGB(130, 190, 255) } },
-	supermonkxscripts = { title = "HUB OWNER", colors = { Color3.fromRGB(200, 196, 188), Color3.fromRGB(4, 6, 11) }, text = { Color3.fromRGB(245, 248, 255), Color3.fromRGB(200, 196, 188) } },
+	AGKaBaap_YadsanAsuka = { title = "ADMIN", colors = { Color3.fromRGB(130, 190, 255), Color3.fromRGB(4, 6, 11) }, text = { Color3.fromRGB(245, 248, 255), Color3.fromRGB(130, 190, 255) } },
+	Yadsan_GodVerse = { title = "OWNER", colors = { Color3.fromRGB(200, 196, 188), Color3.fromRGB(4, 6, 11) }, text = { Color3.fromRGB(245, 248, 255), Color3.fromRGB(200, 196, 188) } },
 }
 local titleGui = Instance.new("ScreenGui")
 titleGui.Name = "CelestialLifeTitles"
@@ -6679,8 +6679,8 @@ do
 	NovaUI.HubChat = HubChat
 	-- owner / admin recognition: matched by username AND the real userId (resolved from the name)
 	HubChat.STAFF = {
-		supermonkxscripts = { real = "supermonkxscripts", title = "OWNER", a = Color3.fromRGB(255, 226, 120), b = Color3.fromRGB(255, 150, 30) },
-		theredauth0r = { real = "TheRedAuth0r", title = "ADMIN", a = Color3.fromRGB(255, 214, 90), b = Color3.fromRGB(255, 110, 60) },
+		Yadsan_GodVerse = { real = "Yadsan_GodVerse", title = "OWNER", a = Color3.fromRGB(255, 226, 120), b = Color3.fromRGB(255, 150, 30) },
+		AGKaBaap_YadsanAsuka = { real = "AGKaBaap_YadsanAsuka", title = "ADMIN", a = Color3.fromRGB(255, 214, 90), b = Color3.fromRGB(255, 110, 60) },
 	}
 	function HubChat.staffOf(name, uid)
 		local s = HubChat.STAFF[tostring(name or ""):lower()]
@@ -7208,7 +7208,7 @@ local function chatPage(ctx, body)
 		local last = msgs[#msgs]
 		local bad = 0
 		for _, m in ipairs(msgs) do if m.state ~= "ok" then bad = bad + 1 end end
-		local sig = HubChat.scope .. #msgs .. ":" .. (last and last.id or "") .. ":" .. bad .. ":" .. tostring(HubChat.STAFF.supermonkxscripts.uid) .. tostring(HubChat.STAFF.theredauth0r.uid)
+		local sig = HubChat.scope .. #msgs .. ":" .. (last and last.id or "") .. ":" .. bad .. ":" .. tostring(HubChat.STAFF.Yadsan_GodVerse.uid) .. tostring(HubChat.STAFF.AGKaBaap_YadsanAsuka.uid)
 		if not force and sig == lastSig then return end
 		lastSig = sig
 		for _, c in ipairs(sf:GetChildren()) do
@@ -7336,7 +7336,7 @@ local function nameOk(hn)
 	if hn == "" then return true end
 	if #hn < 2 then return false, "Name must be at least 2 characters" end
 	local low = hn:lower():gsub("[%s_%.%-]", "")
-	if low:find("supermonkx") or low:find("redauth0r") or low:find("owner") or low:find("admin") then
+	if low:find("Yadsan_GodVerse") or low:find("AGKaBaap_YadsanAsuka") or low:find("owner") or low:find("admin") then
 		if not HubChat.staffOf(lp.Name, lp.UserId) then return false, "That name is reserved" end
 	end
 	return true
@@ -9221,8 +9221,8 @@ end)()
 ------------------------------------------------------------------------
 local PLAYERS = game:GetService("Players")
 local STAFF = {
-	{ name = "supermonkxscripts", title = "OWNER", colA = Color3.fromRGB(255, 214, 90), colB = Color3.fromRGB(255, 140, 30) },
-	{ name = "TheRedAuth0r", title = "ADMIN", colA = Color3.fromRGB(255, 120, 130), colB = Color3.fromRGB(190, 30, 70), x = 38 },
+	{ name = "Yadsan_GodVerse", title = "OWNER", colA = Color3.fromRGB(255, 214, 90), colB = Color3.fromRGB(255, 140, 30) },
+	{ name = "AGKaBaap_YadsanAsuka", title = "ADMIN", colA = Color3.fromRGB(255, 120, 130), colB = Color3.fromRGB(190, 30, 70), x = 38 },
 }
 local parts, conn, base = {}, nil, CFrame.new()
 local ACC = Color3.fromRGB(170, 100, 255)
