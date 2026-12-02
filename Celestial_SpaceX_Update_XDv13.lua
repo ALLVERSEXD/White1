@@ -9504,6 +9504,292 @@ end })
 	end })
 end)()
 
+-- Shared helper for Anti-Bang modes (fits alongside your `anti` UI section)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+local function getCharParts()
+	local char = LocalPlayer.Character
+	if not char then return nil, nil, nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildWhichIsA("Humanoid")
+	if not hrp or not hum then return nil, nil, nil end
+	return char, hrp, hum
+end
+
+local function keepAlive(hum)
+	if not hum or not hum.Parent then return end
+	pcall(function()
+		workspace.FallenPartsDestroyHeight = -math.huge
+		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+		hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+		hum.BreakJointsOnDeath = false
+		hum.RequiresNeck = false
+		if hum.Health > 0 and hum.Health < hum.MaxHealth then
+			hum.Health = hum.MaxHealth
+		end
+	end)
+end
+
+local function hasNearbyPlayer(hrp, radius)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer and plr.Character then
+			local otherRoot = plr.Character:FindFirstChild("HumanoidRootPart")
+			if otherRoot and (hrp.Position - otherRoot.Position).Magnitude <= radius then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function zeroVelocity(part)
+	if part and part:IsA("BasePart") then
+		part.AssemblyLinearVelocity = Vector3.zero
+		part.AssemblyAngularVelocity = Vector3.zero
+	end
+end
+
+-- =========================================================
+-- ANTIBANG V1 (Smooth Void Sink + Periodic Lateral Dash)
+-- =========================================================
+do
+	local inVoid = false
+	local savedCF = nil
+	local dashTimer = 0
+	local detectDist = 9
+	local voidY = -2400
+	local sinkSpeed = 1000
+	local dashInterval = 2.5
+	local dashRange = 8000
+
+	anti:Toggle({
+		Title = "Anti-Bang V1",
+		Description = "Sinks below map and dashes sideways when someone gets close",
+		Icon = "shield",
+		Default = false,
+		Flag = "AntiBangV1",
+		Callback = function(v)
+			if not v then
+				stopLoop("antibang_v1")
+				local _, hrp = getCharParts()
+				if inVoid and savedCF and hrp then
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+				end
+				inVoid = false
+				savedCF = nil
+				dashTimer = 0
+				return
+			end
+
+			startLoop("antibang_v1", 0.03, function(dt)
+				dt = dt or 0.03
+				local _, hrp, hum = getCharParts()
+				if not hrp or not hum then return end
+
+				keepAlive(hum)
+				local near = hasNearbyPlayer(hrp, detectDist)
+
+				if near and not inVoid then
+					savedCF = hrp.CFrame
+					inVoid = true
+					dashTimer = 0
+					hrp.CFrame = CFrame.new(hrp.Position.X, voidY, hrp.Position.Z)
+				elseif inVoid then
+					dashTimer += dt
+					hrp.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity:Lerp(Vector3.new(0, -sinkSpeed, 0), 0.3)
+					hrp.AssemblyAngularVelocity = Vector3.zero
+
+					local nextY = hrp.Position.Y - (sinkSpeed * dt)
+					if dashTimer >= dashInterval then
+						dashTimer = 0
+						local ox = (math.random() - 0.5) * dashRange
+						local oz = (math.random() - 0.5) * dashRange
+						hrp.CFrame = CFrame.new(hrp.Position.X + ox, nextY, hrp.Position.Z + oz)
+					else
+						hrp.CFrame = CFrame.new(hrp.Position.X, nextY, hrp.Position.Z)
+					end
+				end
+
+				if not near and inVoid and savedCF then
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+					inVoid = false
+					savedCF = nil
+				end
+			end)
+		end
+	})
+end
+
+-- =========================================================
+-- ANTIBANG V2 (Collision/Touch Disable + Far Offset Evasion)
+-- =========================================================
+do
+	local evading = false
+	local savedCF = nil
+	local savedProps = {}
+	local detectDist = 7
+
+	local function setCharCollisions(char, disable)
+		if disable then
+			savedProps = {}
+			for _, part in ipairs(char:GetDescendants()) do
+				if part:IsA("BasePart") then
+					savedProps[part] = {
+						CanCollide = part.CanCollide,
+						CanTouch = part.CanTouch
+					}
+					part.CanCollide = false
+					part.CanTouch = false
+					zeroVelocity(part)
+				end
+			end
+		else
+			for part, props in pairs(savedProps) do
+				if part and part.Parent then
+					part.CanCollide = props.CanCollide
+					part.CanTouch = props.CanTouch
+					zeroVelocity(part)
+				end
+			end
+			savedProps = {}
+		end
+	end
+
+	anti:Toggle({
+		Title = "Anti-Bang V2",
+		Description = "Disables touch/collide and shifts character away on close proximity",
+		Icon = "shield",
+		Default = false,
+		Flag = "AntiBangV2",
+		Callback = function(v)
+			if not v then
+				stopLoop("antibang_v2")
+				local char, hrp = getCharParts()
+				if char then setCharCollisions(char, false) end
+				if evading and savedCF and hrp then
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+				end
+				evading = false
+				savedCF = nil
+				return
+			end
+
+			startLoop("antibang_v2", 0.03, function()
+				local char, hrp, hum = getCharParts()
+				if not char or not hrp or not hum then return end
+
+				keepAlive(hum)
+				local near = hasNearbyPlayer(hrp, detectDist)
+
+				if near and not evading then
+					savedCF = hrp.CFrame
+					evading = true
+					setCharCollisions(char, true)
+				end
+
+				if evading then
+					hum.Sit = false
+					local jx = math.random(-25, 25)
+					local jz = math.random(-25, 25)
+					hrp.CFrame = CFrame.new(
+						savedCF.Position.X + jx,
+						-2500,
+						savedCF.Position.Z + jz
+					)
+					zeroVelocity(hrp)
+				end
+
+				if not near and evading and savedCF then
+					setCharCollisions(char, false)
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+					evading = false
+					savedCF = nil
+				end
+			end)
+		end
+	})
+end
+
+-- =========================================================
+-- ANTIBANG V3 (Timed Void Drop + Wide Random Dash)
+-- =========================================================
+do
+	local inVoid = false
+	local savedCF = nil
+	local lastDash = 0
+	local detectDist = 9
+	local voidY = -2400
+	local sinkSpeed = 800
+	local dashCooldown = 2.8
+	local dashSpan = 6500
+
+	anti:Toggle({
+		Title = "Anti-Bang V3",
+		Description = "Drops into deep void and dashes wide at timed intervals",
+		Icon = "shield",
+		Default = false,
+		Flag = "AntiBangV3",
+		Callback = function(v)
+			if not v then
+				stopLoop("antibang_v3")
+				local _, hrp = getCharParts()
+				if inVoid and savedCF and hrp then
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+				end
+				inVoid = false
+				savedCF = nil
+				lastDash = 0
+				return
+			end
+
+			startLoop("antibang_v3", 0.03, function(dt)
+				dt = dt or 0.03
+				local _, hrp, hum = getCharParts()
+				if not hrp or not hum then return end
+
+				keepAlive(hum)
+				local now = os.clock()
+				local near = hasNearbyPlayer(hrp, detectDist)
+
+				if near and not inVoid then
+					savedCF = hrp.CFrame
+					inVoid = true
+					lastDash = now
+					hrp.CFrame = CFrame.new(hrp.Position.X, voidY, hrp.Position.Z)
+				elseif inVoid then
+					hrp.AssemblyLinearVelocity = hrp.AssemblyLinearVelocity:Lerp(Vector3.new(0, -sinkSpeed, 0), 0.25)
+					hrp.AssemblyAngularVelocity = Vector3.zero
+
+					if (now - lastDash) >= dashCooldown then
+						lastDash = now
+						local dx = (math.random() - 0.5) * dashSpan
+						local dz = (math.random() - 0.5) * dashSpan
+						local nextY = hrp.Position.Y - (sinkSpeed * dt * 1.1)
+						hrp.CFrame = CFrame.new(hrp.Position.X + dx, nextY, hrp.Position.Z + dz)
+					else
+						local nextY = hrp.Position.Y - (sinkSpeed * dt)
+						hrp.CFrame = CFrame.new(hrp.Position.X, nextY, hrp.Position.Z)
+					end
+				end
+
+				if not near and inVoid and savedCF then
+					hrp.CFrame = savedCF
+					zeroVelocity(hrp)
+					inVoid = false
+					savedCF = nil
+				end
+			end)
+		end
+	})
+end
+
 -- ===== Home =====
 local home = Life:Section({ Title = "Home", Icon = "settings", Side = "Right" })
 home:Button({ Title = "Lock my home", Callback = function()
