@@ -9236,7 +9236,7 @@ end })
 prof:Input({ Placeholder = "Bio (press Enter)", Callback = function(t)
 	if t and t ~= "" then send("bio", tostring(t)) notify("Life RP", "Bio set") end
 end })
-local MARK = "`~ Celestial Life Anti Stealer Is Enabled ~`"
+local MARK = "`~ Celestial•SpaceX Life Anti Stealer Is Enabled ~`"
 local prevBio
 prof:Toggle({ Title = "Anti Outfit Copier", Description = "Hides your outfit and marks your bio so copiers skip you", Icon = "shield", Default = false, Flag = "AntiCopy", Callback = function(v)
 	if v then
@@ -9492,58 +9492,359 @@ veh:Button({ Title = "Go to my car", Callback = function()
 	if car and root then pcall(function() root.CFrame = car:GetPivot() * CFrame.new(0, 5, 0) end) else notify("Vehicle", "No vehicle or character") end
 end })
 
--- ===== Target Vehicle =====
+-- ===== Target Vehicle & SchoolBus Actions =====
 do
-	local PS = game:GetService("Players")
-	local tsec = Life:Section({ Title = "Target Vehicle", Icon = "rocket", Side = "Right" })
-	local q = ""
-	local function findP(n)
-		n = (n or ""):lower()
-		if n == "" then return nil end
-		for _, p in ipairs(PS:GetPlayers()) do
-			if p ~= lp and (p.Name:lower():sub(1, #n) == n or p.DisplayName:lower():sub(1, #n) == n) then return p end
+	local Players = game:GetService("Players")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local LocalPlayer = (typeof(lp) == "Instance" and lp) or Players.LocalPlayer
+
+	local targetSection = secTarget or (Life and Life:Section({ Title = "Target Vehicle", Icon = "rocket", Side = "Right" }))
+	local targetQuery = ""
+	local isBusy = false
+
+	local function sendNotice(title, message)
+		if Window and typeof(Window.Notify) == "function" then
+			pcall(function()
+				Window:Notify({ Title = title, Content = message })
+			end)
+		elseif type(notify) == "function" then
+			pcall(notify, title, message)
+		elseif type(g) == "table" and type(g.notify) == "function" then
+			pcall(g.notify, title, message, 3)
 		end
 	end
-	local function carOf(p)
+
+	local function resolveText(val)
+		if type(val) == "string" then
+			return val
+		elseif type(val) == "table" and val.Text ~= nil then
+			return tostring(val.Text)
+		elseif val ~= nil then
+			return tostring(val)
+		end
+		return ""
+	end
+
+	local function resolveCharacter()
+		if type(getChar) == "function" then
+			local ok, c = pcall(getChar)
+			if ok and typeof(c) == "Instance" then return c end
+		end
+		return LocalPlayer and LocalPlayer.Character
+	end
+
+	local function resolveRoot(char)
+		char = char or resolveCharacter()
+		if not char then return nil end
+		if type(getRoot) == "function" then
+			local ok, r = pcall(getRoot)
+			if ok and typeof(r) == "Instance" and r:IsA("BasePart") then return r end
+		end
+		return char:FindFirstChild("HumanoidRootPart")
+	end
+
+	local function resolveHumanoid(char)
+		char = char or resolveCharacter()
+		if not char then return nil end
+		if type(getHum) == "function" then
+			local ok, h = pcall(getHum)
+			if ok and typeof(h) == "Instance" and h:IsA("Humanoid") then return h end
+		end
+		return char:FindFirstChildWhichIsA("Humanoid")
+	end
+
+	local function resolvePlayer(query)
+		query = tostring(query or ""):lower():match("^%s*(.-)%s*$")
+		if query == "" then return nil end
+
+		if type(findPlayer) == "function" then
+			local ok, p = pcall(findPlayer, query)
+			if ok and typeof(p) == "Instance" and p:IsA("Player") then
+				return p
+			end
+		end
+
+		if type(g) == "table" and type(g.findplr) == "function" then
+			local ok, p = pcall(g.findplr, query)
+			if ok and typeof(p) == "Instance" and p:IsA("Player") then
+				return p
+			end
+		end
+
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= LocalPlayer then
+				local uname = p.Name:lower()
+				local dname = p.DisplayName:lower()
+				if uname:sub(1, #query) == query or dname:sub(1, #query) == query then
+					return p
+				end
+			end
+		end
+		return nil
+	end
+
+	local function findVehicleOwnedBy(player)
+		if not player then return nil end
 		local vf = workspace:FindFirstChild("Vehicles")
-		if not vf or not p then return nil end
+		if not vf then return nil end
+
 		for _, v in ipairs(vf:GetChildren()) do
-			local o = v:FindFirstChild("owner")
-			if o and o.Value == p then return v end
+			local owner = v:FindFirstChild("owner") or v:FindFirstChild("Owner")
+			if owner and owner:IsA("ObjectValue") and owner.Value == player then
+				return v
+			elseif owner and owner:IsA("StringValue") and (owner.Value == player.Name or owner.Value == tostring(player.UserId)) then
+				return v
+			end
+		end
+		return nil
+	end
+
+	local function resolveOwnedVehicle()
+		if type(getOwnedVehicle) == "function" then
+			local ok, v = pcall(getOwnedVehicle)
+			if ok and typeof(v) == "Instance" then return v end
+		end
+		if type(myVehicle) == "function" then
+			local ok, v = pcall(myVehicle)
+			if ok and typeof(v) == "Instance" then return v end
+		end
+		return findVehicleOwnedBy(LocalPlayer)
+	end
+
+	local function resolveTargetVehicle(player)
+		if not player then return nil end
+		if type(getOtherVehicle) == "function" then
+			local ok, v = pcall(getOtherVehicle, player)
+			if ok and typeof(v) == "Instance" then return v end
+		end
+		return findVehicleOwnedBy(player)
+	end
+
+	local function resolveSeat(car)
+		if not car or typeof(car) ~= "Instance" then return nil end
+		if type(getSeat) == "function" then
+			local ok, s = pcall(getSeat, car)
+			if ok and typeof(s) == "Instance" then return s end
+		end
+		return car:FindFirstChildWhichIsA("VehicleSeat", true)
+			or car:FindFirstChildWhichIsA("Seat", true)
+	end
+
+	local function pivotSafely(modelOrPart, targetCF)
+		if not modelOrPart or typeof(modelOrPart) ~= "Instance" then return false end
+		if modelOrPart:IsA("Model") and typeof(modelOrPart.PivotTo) == "function" then
+			return pcall(function() modelOrPart:PivotTo(targetCF) end)
+		elseif modelOrPart:IsA("BasePart") then
+			return pcall(function() modelOrPart.CFrame = targetCF end)
+		end
+		return false
+	end
+
+	local function getPivotSafely(modelOrPart)
+		if not modelOrPart or typeof(modelOrPart) ~= "Instance" then return nil end
+		if modelOrPart:IsA("Model") and typeof(modelOrPart.GetPivot) == "function" then
+			local ok, cf = pcall(function() return modelOrPart:GetPivot() end)
+			if ok then return cf end
+		elseif modelOrPart:IsA("BasePart") then
+			return modelOrPart.CFrame
+		end
+		return nil
+	end
+
+	local function getNet()
+		local n = _G.net or (_G.g and _G.g.Net)
+		if not n then
+			local mod = ReplicatedStorage:FindFirstChild("Modules", true)
+			local core = mod and mod:FindFirstChild("Core")
+			local netMod = core and core:FindFirstChild("Net")
+			if netMod and netMod:IsA("ModuleScript") then
+				pcall(function() n = require(netMod) end)
+			end
+		end
+		return n
+	end
+
+	local function remoteGet(name, ...)
+		local args = { ... }
+		local n = getNet()
+		if n and typeof(n.get) == "function" then
+			return pcall(function() return n:get(name, table.unpack(args)) end)
+		elseif _G.g and typeof(_G.g.Get) == "function" then
+			return pcall(function() return _G.g:Get(name, table.unpack(args)) end)
+		end
+		return false
+	end
+
+	local function findMyBus()
+		local owned = resolveOwnedVehicle()
+		if owned and owned.Name == "SchoolBus" then
+			return owned
+		end
+		local other = resolveTargetVehicle(LocalPlayer)
+		if other and other.Name == "SchoolBus" then
+			return other
+		end
+		return nil
+	end
+
+	local function ensureBus()
+		local bus = findMyBus()
+		if bus then return bus end
+
+		remoteGet("spawn_vehicle", "SchoolBus")
+		local elapsed = 0
+		while elapsed < 5 do
+			task.wait(0.2)
+			elapsed += 0.2
+			local found = findMyBus()
+			if found then return found end
+		end
+		return findMyBus()
+	end
+
+	local function sitInSeat(seat)
+		local hum = resolveHumanoid()
+		local char = resolveCharacter()
+		if seat and hum and char then
+			local seatCF = getPivotSafely(seat)
+			if seatCF then
+				pivotSafely(char, seatCF * CFrame.new(0, 2, 0))
+			end
+			task.wait(0.15)
+			pcall(function() seat:Sit(hum) end)
+			if seat.Occupant ~= hum then
+				remoteGet("sit", seat)
+			end
 		end
 	end
-	local function seatOf(car)
-		return car:FindFirstChildWhichIsA("VehicleSeat", true) or car:FindFirstChildWhichIsA("Seat", true)
-	end
-	tsec:Label("---- Target name ----")
-	tsec:Input({ Placeholder = "Username or display name, then press enter", Callback = function(t) q = tostring(t or "") end })
-	tsec:Button({ Title = "Teleport car to player", Callback = function()
-		local p = findP(q)
-		local car = myVehicle()
-		local r = p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-		if p and car and r then
-			pcall(function() car:PivotTo(r.CFrame * CFrame.new(0, 4, -8)) end)
-			notify("Target Vehicle", "Car moved to " .. p.DisplayName)
-		else
-			notify("Target Vehicle", "Target or your car not found (spawn your car first)")
-		end
-	end })
-	tsec:Button({ Title = "Steal car (sit in it)", Callback = function()
-		local p = findP(q)
-		local car = carOf(p)
-		local root = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
-		local hum = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
-		if not p or not car or not root then
-			notify("Steal car", "Target or their car not found")
+
+	local function executeBusTargetAction(actionKind, targetPlr)
+		if isBusy then
+			sendNotice(actionKind, "An action is already running.")
 			return
 		end
-		root.CFrame = car:GetPivot() * CFrame.new(0, 3, 0)
-		task.wait(0.15)
-		local seat = seatOf(car)
-		if seat and hum then pcall(function() seat:Sit(hum) end) end
-		notify("Steal car", "Moved to " .. p.DisplayName .. "'s car")
-	end })
+
+		local tRoot = resolveRoot(targetPlr and targetPlr.Character)
+		local myRoot = resolveRoot()
+		if not tRoot or not myRoot then
+			sendNotice(actionKind, "Target or your character is missing.")
+			return
+		end
+
+		isBusy = true
+		local ok, err = pcall(function()
+			local bus = ensureBus()
+			if not bus then
+				sendNotice(actionKind, "Could not spawn or find SchoolBus.")
+				return
+			end
+
+			local seat = resolveSeat(bus)
+			local savedCF = myRoot.CFrame
+
+			pivotSafely(bus, tRoot.CFrame * CFrame.new(0, 0, -6))
+			sitInSeat(seat)
+			task.wait(0.2)
+
+			if actionKind == "Bring Player" then
+				pivotSafely(bus, savedCF * CFrame.new(0, 2, -8))
+			elseif actionKind == "Kill Player" then
+				pivotSafely(bus, CFrame.new(tRoot.Position.X, -500, tRoot.Position.Z))
+			elseif actionKind == "Void Player" then
+				pivotSafely(bus, CFrame.new(tRoot.Position.X, -10000, tRoot.Position.Z))
+			elseif actionKind == "Skydive Player" then
+				pivotSafely(bus, CFrame.new(tRoot.Position.X, tRoot.Position.Y + 1200, tRoot.Position.Z))
+			end
+
+			task.wait(0.25)
+			local hum = resolveHumanoid()
+			if hum and hum.Sit then
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+				task.wait(0.15)
+			end
+			if myRoot and myRoot.Parent then
+				myRoot.CFrame = savedCF
+			end
+
+			sendNotice(actionKind, actionKind .. " executed on " .. targetPlr.DisplayName)
+		end)
+		isBusy = false
+
+		if not ok then
+			sendNotice(actionKind, "Error: " .. tostring(err))
+		end
+	end
+
+	if targetSection then
+		if targetSection.Label then
+			pcall(function() targetSection:Label("---- Target name ----") end)
+		end
+
+		targetSection:Input({
+			Placeholder = "Username or display name...",
+			Callback = function(t)
+				targetQuery = resolveText(t)
+			end,
+		})
+
+		targetSection:Button({
+			Title = "Teleport Car To Player",
+			Callback = function()
+				local p = resolvePlayer(targetQuery)
+				local veh = resolveOwnedVehicle()
+				local tRoot = resolveRoot(p and p.Character)
+				if p and veh and tRoot and pivotSafely(veh, tRoot.CFrame * CFrame.new(0, 4, -8)) then
+					sendNotice("Vehicle", "Teleported vehicle to " .. p.DisplayName)
+				else
+					sendNotice("Vehicle", "Target or owned vehicle not found.")
+				end
+			end,
+		})
+
+		targetSection:Button({
+			Title = "Steal Car",
+			Callback = function()
+				local p = resolvePlayer(targetQuery)
+				local oVeh = resolveTargetVehicle(p)
+				local root = resolveRoot()
+				local hum = resolveHumanoid()
+				if not p or not oVeh or not root then
+					sendNotice("Steal Car", "Target or their vehicle not found.")
+					return
+				end
+
+				local vehCF = getPivotSafely(oVeh)
+				if vehCF then
+					root.CFrame = vehCF * CFrame.new(0, 3, 0)
+				end
+
+				task.delay(0.15, function()
+					local seat = resolveSeat(oVeh)
+					if seat and hum and hum.Parent then
+						pcall(function() seat:Sit(hum) end)
+					end
+				end)
+
+				sendNotice("Steal Car", "Moved to " .. p.DisplayName .. "'s vehicle.")
+			end,
+		})
+
+		for _, actionName in ipairs({ "Bring Player", "Kill Player", "Void Player", "Skydive Player" }) do
+			targetSection:Button({
+				Title = actionName,
+				Callback = function()
+					local p = resolvePlayer(targetQuery)
+					if not p then
+						sendNotice(actionName, "Target not found.")
+						return
+					end
+					executeBusTargetAction(actionName, p)
+				end,
+			})
+		end
+	end
 end
+
 -- ===== All cars, car config, config manager, anti =====
 ;(function()
 	local ALL_CARS = {
