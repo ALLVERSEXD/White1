@@ -3070,9 +3070,9 @@ task.spawn(function()
 			tw(b.h, 0.7, { Size = UDim2.fromOffset(blen, math.max(1, 2 * k)) })
 			tw(b.v, 0.7, { Size = UDim2.fromOffset(math.max(1, 2 * k), blen) })
 		end
-		task.delay(0.25, function() scramble({ hudL }, "CELESTIAL SPACEX // SYSTEM BOOT", 0.7, 0.1) end)
+		task.delay(0.25, function() scramble({ hudL }, "CELESTIAL SPACEX // MADE BY YADSAN", 0.7, 0.1) end)
 		task.delay(0.4, function() scramble({ hudR }, "USER: " .. who, 0.7, 0.1) end)
-		task.delay(0.55, function() scramble({ verL }, "CELESTIAL SPACEX  //  NEW UPDATE", 0.8, 0.25) end)
+		task.delay(0.55, function() scramble({ verL }, "CELESTIAL SYNDICATE  //  ONWER", 0.8, 0.25) end)
 		-- 0.45 - 2.8 : orbs spiral in, pulses accelerate
 		if not at(0.45) then return end
 		orbit.on = true
@@ -6559,7 +6559,7 @@ do
 			if sf and sf.uid and tonumber(m.u) == sf.uid then
 				if m.a == "mute" and type(m.to) == "string" then
 					HubChat.staffMute[m.to] = true
-					if m.to == lp.Name and not firstPoll then notify("Hub Chat", "Staff muted you in Hub Chat") end
+					if m.to == lp.Name and not firstPoll then notify("Celestial Chat", "Staff muted you in Celestial Chat") end
 				elseif m.a == "unm" and type(m.to) == "string" then
 					HubChat.staffMute[m.to] = nil
 				elseif m.a == "ann" then
@@ -6597,7 +6597,7 @@ do
 							fr.incoming[who] = { d = info.d, u = info.u, t = ts }
 							if not firstPoll then
 								NovaUI.Sound("ping", 0.4)
-								notify("Friend request", info.d .. " wants to be your friend (Hub Chat > Friends)")
+								notify("Friend request", info.d .. " wants to be your friend (Celestial Chat > Friends)")
 							end
 						end
 					elseif m.a == "acc" then
@@ -6635,7 +6635,7 @@ do
 					notify("You were mentioned by " .. e.d, e.m)
 				elseif not HubChat.uiOpen and not HubChat.muted then
 					NovaUI.Sound("ping", 0.3)
-					notify("Hub Chat - " .. e.d, e.m)
+					notify("Celestial Chat - " .. e.d, e.m)
 				end
 			end
 		end
@@ -7287,7 +7287,7 @@ local function openApp(def, opts)
 end
 
 ------------------------------------------------------------------------
--- Hub Chat app
+-- Celestial Chat app
 ------------------------------------------------------------------------
 local function dropListener(list, fn)
 	for i, f in ipairs(list) do
@@ -7427,9 +7427,9 @@ local function settingsPage(body, def, tabName, extra)
 end
 
 ------------------------------------------------------------------------
--- Hub Chat app  (tabs: Chat / People / Settings)
+-- Celestial Chat app  (tabs: Chat / People / Settings)
 ------------------------------------------------------------------------
-local ChatApp = { id = "Chat", title = "Hub Chat", icon = "chat" }
+local ChatApp = { id = "Chat", title = "Celestial Chat", icon = "chat" }
 local profileCard
 local function scopeBar(parent, onChange)
 	local bar = mk("Frame", { BackgroundColor3 = TH.card, BorderSizePixel = 0, Position = UDim2.fromOffset(10, 4), Size = UDim2.new(1, -20, 0, 30) }, parent)
@@ -7860,7 +7860,7 @@ local function myProfilePage(ctx, body)
 end
 
 function ChatApp.build(ctx)
-	ctx.push("Hub Chat", function(view)
+	ctx.push("Celestial Chat", function(view)
 		local t = tabbed(ctx, view, { "Chat", "Friends", "Profile", "Settings" }, {
 			Chat = function(body) return chatPage(ctx, body) end,
 			Friends = function(body) return friendsPage(ctx, body) end,
@@ -8838,7 +8838,7 @@ function MusicApp.build(ctx)
 end
 
 local PHONE_APPS = {
-	{ id = "Chat", title = "Hub Chat", open = function() openApp(ChatApp) end },
+	{ id = "Chat", title = "Celestial Chat", open = function() openApp(ChatApp) end },
 	{ id = "Celestial", title = "Celestial", takeover = true, open = function()
 		if current then closeApp() end
 		if NovaUI.OpenCelestialMusic then NovaUI.OpenCelestialMusic() else notify("Celestial", "Music is still loading, try again in a few seconds") end
@@ -9245,7 +9245,7 @@ local function installPhoneApps(silent)
 		local took = PHONE_APPS[2]._slot and "Celestial replaced the '?' tile" or "Celestial added in a free slot"
 		notify("Phone apps", "Added to your phone. " .. took .. ".")
 	end
-	if ok and not silent then notify("Phone apps", "Hub Chat and Celestial added to your phone home screen.") end
+	if ok and not silent then notify("Phone apps", "Celestial Chat added to your phone home screen.") end
 	if not ok and not silent then notify("Phone apps", "Could not place the icons. Use 'Copy phone scan report' and send it.") end
 	return ok
 end
@@ -9262,7 +9262,7 @@ end)
 
 local phoneSec = Dev:Section({ Title = "Phone apps", Icon = "chat", Side = "Right" })
 phoneSec:Button({ Title = "Install apps in phone", Style = "Primary", Callback = function() installPhoneApps(false) end })
-phoneSec:Button({ Title = "Open Hub Chat app", Callback = function() PHONE_APPS[1].open() end })
+phoneSec:Button({ Title = "Open Celestial Chat app", Callback = function() PHONE_APPS[1].open() end })
 phoneSec:Button({ Title = "Open Celestial music", Callback = function() PHONE_APPS[2].open() end })
 phoneSec:Button({ Title = "Copy screen-edge UI scan", Callback = function()
 	local out, pg = {}, lp:FindFirstChild("PlayerGui")
@@ -9302,7 +9302,7 @@ phoneSec:Button({ Title = "Copy phone UI map", Callback = function()
 end })
 phoneSec:Label("Open the phone once, then press Install. Apps open inside the phone screen; its back/home buttons (or our own) close them.")
 
-defCmd("chatapp", "chatapp", "Open Hub Chat in the phone", function() PHONE_APPS[1].open() return "Chat app" end)
+defCmd("chatapp", "chatapp", "Open Celestial Chat in the phone", function() PHONE_APPS[1].open() return "Chat app" end)
 defCmd("musicapp", "musicapp", "Open Celestial music", function() PHONE_APPS[2].open() return "Celestial" end)
 end
 end)()
@@ -9383,7 +9383,7 @@ end })
 prof:Input({ Placeholder = "Bio (press Enter)", Callback = function(t)
 	if t and t ~= "" then send("bio", tostring(t)) notify("Life RP", "Bio set") end
 end })
-local MARK = "`~ Celestial Life Anti Stealer Is Enabled ~`"
+local MARK = "`~ Celestial•SpaceX Anti Stealer Is Enabled ~`"
 local prevBio
 prof:Toggle({ Title = "Anti Outfit Copier", Description = "Hides your outfit and marks your bio so copiers skip you", Icon = "shield", Default = false, Flag = "AntiCopy", Callback = function(v)
 	if v then
