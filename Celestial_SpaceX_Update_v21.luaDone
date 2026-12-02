@@ -1,5 +1,5 @@
 --[[ CELESTIAL SPACEX  |  New Update ]]
--- Paste your Firebase Realtime Database URL here ONCE so every user gets Hub Chat with no setup:
+-- Hello lol
 local CELESTIAL_CHAT_SERVER = ""
 
 local CELESTIAL_ASSETS = {
@@ -10365,7 +10365,7 @@ local function findSpawnCF()
 end
 
 -- local profile: level / days of use / account date, saved in the executor folder (CELESTIAL_LIFE/profile.json)
-local DISCORD = "https://discord.gg/gZGJFyWUU"
+local DISCORD = "https://discord.gg/gW65gk7tg"
 local Profile = { xp = 0, days = 0, minutes = 0 }
 local PF = "CELESTIAL_LIFE/profile.json"
 local function profSave()
@@ -10513,7 +10513,7 @@ local function mainFace(part, face)
 	shine.ZIndex = 20
 	shine.Parent = f.bg
 	f.shine = shine
-	label(f.bg, "TAP TO COPY DISCORD INVITE   -   discord.gg/gZGJFyWUU", Enum.Font.GothamBold, Color3.fromRGB(150, 160, 255), UDim2.fromScale(0.2, 0.83), UDim2.fromScale(0.6, 0.09))
+	label(f.bg, "TAP TO COPY DISCORD INVITE   -   https://discord.gg/gW65gk7tg", Enum.Font.GothamBold, Color3.fromRGB(150, 160, 255), UDim2.fromScale(0.2, 0.83), UDim2.fromScale(0.6, 0.09))
 	return f
 end
 
@@ -10683,7 +10683,7 @@ local function discordFace(part, face)
 	local mk = label(f.bg, "M", Enum.Font.GothamBlack, Color3.new(1, 1, 1), UDim2.fromScale(0.04, 0.2), UDim2.fromScale(0.12, 0.6))
 	local t = label(f.bg, "JOIN OUR DISCORD", Enum.Font.GothamBlack, Color3.new(1, 1, 1), UDim2.fromScale(0.2, 0.1), UDim2.fromScale(0.76, 0.45))
 	t.TextXAlignment = Enum.TextXAlignment.Left
-	local u = label(f.bg, "discord.gg/gZGJFyWUU   -   tap to copy invite", Enum.Font.GothamBold, Color3.fromRGB(200, 205, 255), UDim2.fromScale(0.2, 0.58), UDim2.fromScale(0.76, 0.28))
+	local u = label(f.bg, "https://discord.gg/gW65gk7tg   -   tap to copy invite", Enum.Font.GothamBold, Color3.fromRGB(200, 205, 255), UDim2.fromScale(0.2, 0.58), UDim2.fromScale(0.76, 0.28))
 	u.TextXAlignment = Enum.TextXAlignment.Left
 	return f
 end
@@ -11697,7 +11697,7 @@ end)()
 ------------------------------------------------------------------------
 -- SETTINGS
 ------------------------------------------------------------------------
-local settingsTab = Window:CreateSettingsTab({ Discord = "https://discord.gg/yourinvite" })
+local settingsTab = Window:CreateSettingsTab({ Discord = "https://discord.gg/gW65gk7tg" })
 local hubPref = settingsTab:Section({ Title = "Hub", Icon = "sparkles", Side = "Left" })
 hubPref:Toggle({ Title = "Touch vibration", Description = "Haptic tick when you tap things (phones)", Icon = "bolt", Default = true, Flag = "Haptics", Callback = function(v)
 	NovaUI.Haptics = v
