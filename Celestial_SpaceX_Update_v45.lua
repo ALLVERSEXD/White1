@@ -10194,47 +10194,99 @@ do
 	end })
 	NovaUI.HeadsitUI = H.ui
 end
--- ===== Vehicle Fly / Orbit / Spin (YS) =====
+
+-- ===== Vehicle Fly / Orbit / Spin / Fling (YS) =====
 do
 	local RS = game:GetService("RunService")
 	local UIS = game:GetService("UserInputService")
-	local Y = { fly = false, orbit = false, spin = false, flySpeed = 5, radius = 20, orbitSpeed = 20, spinSpeed = 25, angle = 0, ui = {}, saved = {} }
+	local Players = game:GetService("Players")
+	local lp = lp or Players.LocalPlayer
+
+	local Y = {
+		fly = false,
+		orbit = false,
+		spin = false,
+		fling = false,
+		flySpeed = 5,
+		radius = 20,
+		orbitSpeed = 20,
+		spinSpeed = 25,
+		flingPower = 5000,
+		angle = 0,
+		ui = {},
+		saved = {},
+	}
+
 	local conn, bg, bv, controlModule, claim = nil, nil, nil, nil, 0
+
 	local function baseOf(car)
 		if not car then return nil end
-		if car:IsA("BasePart") then return car end
+		if typeof(car) == "Instance" and car:IsA("BasePart") then return car end
 		local b = car:FindFirstChild("Base", true)
 		if b and b:IsA("BasePart") then return b end
-		if car:IsA("Model") then
+		if typeof(car) == "Instance" and car:IsA("Model") then
 			if car.PrimaryPart then return car.PrimaryPart end
 			local seat = car:FindFirstChildWhichIsA("VehicleSeat", true)
 			if seat then return seat end
 		end
 		return car:FindFirstChildWhichIsA("BasePart", true)
 	end
+
+	local function pivotCar(car, cf, base)
+		if typeof(car) == "Instance" and car:IsA("Model") and typeof(car.PivotTo) == "function" then
+			pcall(function() car:PivotTo(cf) end)
+		elseif base and base:IsA("BasePart") then
+			base.CFrame = cf
+		end
+	end
+
 	local function boost()
 		pcall(function() if sethiddenproperty then sethiddenproperty(lp, "SimulationRadius", math.huge) end end)
 		pcall(function() if setsimulationradius then setsimulationradius(math.huge, math.huge) end end)
 	end
+
 	local function noclipOn(car)
-		if next(Y.saved) then return end
+		if not car or next(Y.saved) then return end
 		for _, v in ipairs(car:GetDescendants()) do
-			if v:IsA("BasePart") then Y.saved[v] = v.CanCollide v.CanCollide = false end
+			if v:IsA("BasePart") then
+				Y.saved[v] = v.CanCollide
+				v.CanCollide = false
+			end
 		end
 	end
+
 	local function noclipOff()
 		for part, st in pairs(Y.saved) do
-			if part and part.Parent then part.CanCollide = st end
+			if part and part.Parent then
+				part.CanCollide = st
+			end
 		end
 		Y.saved = {}
 	end
-	local function anyOn() return Y.fly or Y.orbit or Y.spin end
+
+	local function anyOn()
+		return Y.fly or Y.orbit or Y.spin or Y.fling
+	end
+
 	local function cleanup()
-		if conn then conn:Disconnect() conn = nil end
-		if bv then pcall(function() bv.Velocity = Vector3.zero bv:Destroy() end) bv = nil end
-		if bg then pcall(function() bg:Destroy() end) bg = nil end
+		if conn then
+			conn:Disconnect()
+			conn = nil
+		end
+		if bv then
+			pcall(function()
+				bv.Velocity = Vector3.zero
+				bv:Destroy()
+			end)
+			bv = nil
+		end
+		if bg then
+			pcall(function() bg:Destroy() end)
+			bg = nil
+		end
 		noclipOff()
-		local base = baseOf(myVehicle())
+		local car = type(myVehicle) == "function" and myVehicle()
+		local base = baseOf(car)
 		if base then
 			pcall(function()
 				base.AssemblyLinearVelocity = Vector3.zero
@@ -10242,14 +10294,20 @@ do
 			end)
 		end
 	end
+
 	local function untick()
-		for _, t in pairs(Y.ui) do pcall(function() t:Set(false, true) end) end
+		for _, t in pairs(Y.ui) do
+			pcall(function() t:Set(false, true) end)
+		end
 	end
+
+	NovaUI = NovaUI or {}
 	function NovaUI.VFStopAll()
-		Y.fly, Y.orbit, Y.spin = false, false, false
+		Y.fly, Y.orbit, Y.spin, Y.fling = false, false, false, false
 		untick()
 		cleanup()
 	end
+
 	local function centerPos()
 		local p = NovaUI.TargetPlayer
 		local r = p and p ~= lp and p.Parent and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -10259,109 +10317,165 @@ do
 		local cam = workspace.CurrentCamera
 		return cam and cam.CFrame.Position or Vector3.zero
 	end
+
+	local function createMovers(b)
+		if bg then pcall(function() bg:Destroy() end) end
+		if bv then pcall(function() bv:Destroy() end) end
+		bg = Instance.new("BodyGyro")
+		bg.P = 3e4
+		bg.D = 1e3
+		bg.MaxTorque = Vector3.new(0, 9e9, 0)
+		bg.CFrame = b.CFrame
+		bg.Parent = b
+
+		bv = Instance.new("BodyVelocity")
+		bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		bv.Velocity = Vector3.zero
+		bv.Parent = b
+	end
+
 	local function ensureRunning()
 		if conn then return true end
-		local car = myVehicle()
+		local car = type(myVehicle) == "function" and myVehicle()
 		local base = baseOf(car)
 		if not car or not base then
-			notify("Vehicles", "Spawn your car first")
+			if type(notify) == "function" then
+				notify("Vehicles", "Spawn your car first")
+			end
 			return false
 		end
-		-- stop the other car modes so they do not fight
+
 		if NovaUI.CarpetStop then
 			NovaUI.CarpetStop()
-			for _, t in pairs(NovaUI.CarpetUI or {}) do pcall(function() t:Set(false, true) end) end
+			for _, t in pairs(NovaUI.CarpetUI or {}) do
+				pcall(function() t:Set(false, true) end)
+			end
 		end
 		if NovaUI.HeadsitStop then
 			NovaUI.HeadsitStop()
 			pcall(function() if NovaUI.HeadsitUI then NovaUI.HeadsitUI:Set(false, true) end end)
 		end
+
 		if not controlModule then
 			pcall(function()
-				local ps = lp:FindFirstChild("PlayerScripts")
+				local ps = lp and lp:FindFirstChild("PlayerScripts")
 				local pm = ps and ps:FindFirstChild("PlayerModule")
 				local cm = pm and pm:FindFirstChild("ControlModule")
 				if cm then controlModule = require(cm) end
 			end)
 		end
+
 		boost()
 		noclipOn(car)
-		bg = Instance.new("BodyGyro")
-		bg.P = 3e4
-		bg.D = 1e3
-		bg.MaxTorque = Vector3.new(0, 9e9, 0)
-		bg.CFrame = base.CFrame
-		bg.Parent = base
-		bv = Instance.new("BodyVelocity")
-		bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
-		bv.Velocity = Vector3.zero
-		bv.Parent = base
+		createMovers(base)
 		claim = 0
+
 		conn = RS.Heartbeat:Connect(function(dt)
-			local b = baseOf(myVehicle())
-			if not b or not b.Parent then
+			local currentCar = type(myVehicle) == "function" and myVehicle()
+			local b = baseOf(currentCar)
+			if not currentCar or not b or not b.Parent then
 				NovaUI.VFStopAll()
 				return
 			end
+
 			if not bg or bg.Parent ~= b or not bv or bv.Parent ~= b then
-				-- car was respawned or re-parented: rebuild the movers on the new base
-				if bg then bg:Destroy() end
-				if bv then bv:Destroy() end
-				bg = Instance.new("BodyGyro")
-				bg.P, bg.D, bg.MaxTorque, bg.CFrame, bg.Parent = 3e4, 1e3, Vector3.new(0, 9e9, 0), b.CFrame, b
-				bv = Instance.new("BodyVelocity")
-				bv.MaxForce, bv.Velocity, bv.Parent = Vector3.new(9e9, 9e9, 9e9), Vector3.zero, b
+				createMovers(b)
 			end
-			claim = claim + dt
-			if claim >= 1.5 then claim = 0 boost() end
-			if Y.spin then
+
+			claim += dt
+			if claim >= 1.5 then
+				claim = 0
+				boost()
+			end
+
+			-- Spin / Fling angular control vs gyro stabilization
+			if Y.fling then
+				bg.MaxTorque = Vector3.zero
+				local spinRate = math.rad(Y.flingPower * 0.45)
+				b.AssemblyAngularVelocity = Vector3.new(spinRate, spinRate * 1.35, spinRate * 0.75)
+			elseif Y.spin then
 				bg.MaxTorque = Vector3.zero
 				b.AssemblyAngularVelocity = Vector3.new(0, math.rad(Y.spinSpeed * 18), 0)
 			else
 				bg.MaxTorque = Vector3.new(0, 9e9, 0)
 				b.AssemblyAngularVelocity = Vector3.zero
 			end
+
+			-- Orbit mode (tracks target or player smoothly with tangent facing)
 			if Y.orbit then
-				Y.angle = Y.angle + math.rad(Y.orbitSpeed) * dt
+				Y.angle = (Y.angle + math.rad(Y.orbitSpeed) * dt) % (math.pi * 2)
 				local c = centerPos()
-				local nextPos = Vector3.new(c.X + math.cos(Y.angle) * Y.radius, c.Y, c.Z + math.sin(Y.angle) * Y.radius)
-				local ahead = Vector3.new(c.X + math.cos(Y.angle + 0.08) * Y.radius, c.Y, c.Z + math.sin(Y.angle + 0.08) * Y.radius)
+				local nextPos = Vector3.new(
+					c.X + math.cos(Y.angle) * Y.radius,
+					c.Y,
+					c.Z + math.sin(Y.angle) * Y.radius
+				)
+				local ahead = Vector3.new(
+					c.X + math.cos(Y.angle + 0.08) * Y.radius,
+					c.Y,
+					c.Z + math.sin(Y.angle + 0.08) * Y.radius
+				)
 				local flat = Vector3.new(ahead.X - nextPos.X, 0, ahead.Z - nextPos.Z)
 				local cf = flat.Magnitude > 1e-4 and CFrame.lookAt(nextPos, nextPos + flat.Unit) or CFrame.new(nextPos)
 				local delta = nextPos - b.Position
-				if not Y.spin then bg.CFrame = cf end
-				local vel = dt > 0 and delta / dt or Vector3.zero
+
+				if not Y.spin and not Y.fling then
+					bg.CFrame = cf
+				end
+				pivotCar(currentCar, cf, b)
+
+				local vel = dt > 0 and (delta / dt) or Vector3.zero
 				bv.Velocity = vel
 				b.AssemblyLinearVelocity = vel
 				return
 			end
+
+			-- Fly / Fling directional movement
+			local cam = workspace.CurrentCamera
+			if not cam then return end
+			local look = cam.CFrame.LookVector
+
+			if not Y.spin and not Y.fling then
+				bg.CFrame = CFrame.new(b.Position) * CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0)
+			end
+
+			local mx, mz, up = 0, 0, 0
+			if controlModule then
+				local ok, mv = pcall(function() return controlModule:GetMoveVector() end)
+				if ok and mv then mx, mz = mv.X, mv.Z end
+			end
+			if not UIS:GetFocusedTextBox() then
+				if not controlModule then
+					if UIS:IsKeyDown(Enum.KeyCode.W) then mz = mz - 1 end
+					if UIS:IsKeyDown(Enum.KeyCode.S) then mz = mz + 1 end
+					if UIS:IsKeyDown(Enum.KeyCode.A) then mx = mx - 1 end
+					if UIS:IsKeyDown(Enum.KeyCode.D) then mx = mx + 1 end
+				end
+				if UIS:IsKeyDown(Enum.KeyCode.E) then up = up + 1 end
+				if UIS:IsKeyDown(Enum.KeyCode.Q) then up = up - 1 end
+			end
+
+			local dir = (cam.CFrame.RightVector * mx) - (look * mz) + Vector3.new(0, up, 0)
+			if dir.Magnitude > 1 then
+				dir = dir.Unit
+			end
+
 			if Y.fly then
-				local cam = workspace.CurrentCamera
-				if not cam then return end
-				local look = cam.CFrame.LookVector
-				if not Y.spin then bg.CFrame = CFrame.new(b.Position) * CFrame.Angles(0, math.atan2(-look.X, -look.Z), 0) end
-				local mx, mz, up = 0, 0, 0
-				if controlModule then
-					local ok, mv = pcall(function() return controlModule:GetMoveVector() end)
-					if ok and mv then mx, mz = mv.X, mv.Z end
-				end
-				if not UIS:GetFocusedTextBox() then
-					if not controlModule then
-						if UIS:IsKeyDown(Enum.KeyCode.W) then mz = mz - 1 end
-						if UIS:IsKeyDown(Enum.KeyCode.S) then mz = mz + 1 end
-						if UIS:IsKeyDown(Enum.KeyCode.A) then mx = mx - 1 end
-						if UIS:IsKeyDown(Enum.KeyCode.D) then mx = mx + 1 end
-					end
-					if UIS:IsKeyDown(Enum.KeyCode.E) then up = up + 1 end
-					if UIS:IsKeyDown(Enum.KeyCode.Q) then up = up - 1 end
-				end
-				bv.Velocity = (cam.CFrame.RightVector * mx - look * mz + Vector3.new(0, up, 0)) * (45 * Y.flySpeed)
+				bv.Velocity = dir * (45 * Y.flySpeed)
+			elseif Y.fling then
+				-- If moving, launch in input/camera direction; otherwise apply high-speed fling velocity
+				local thrustDir = dir.Magnitude > 0.05 and dir or look
+				local flingVel = thrustDir * math.clamp(Y.flingPower * 0.12, 80, 1200)
+				bv.Velocity = flingVel
+				b.AssemblyLinearVelocity = flingVel
 			else
 				bv.Velocity = Vector3.zero
 			end
 		end)
+
 		return true
 	end
+
 	local function setMode(key, v)
 		Y[key] = v and true or false
 		if v then
@@ -10373,14 +10487,94 @@ do
 			cleanup()
 		end
 	end
-	Y.ui.fly = veh:Toggle({ Title = "Vehicle Fly (YS)", Description = "Fly your car with the camera direction (Q/E = down/up on PC)", Icon = "rocket", Default = false, Flag = "VehicleFlyYS", Callback = function(v) setMode("fly", v) end })
-	veh:Slider({ Title = "Vehicle Fly Speed", Min = 1, Max = 100, Default = 5, Increment = 1, Flag = "VehicleFlySpeedYS", Callback = function(v) Y.flySpeed = v end })
-	Y.ui.orbit = veh:Toggle({ Title = "Vehicle Orbit (YS)", Description = "Car circles you (or the player picked in the Target tab)", Icon = "rocket", Default = false, Flag = "VehicleOrbitYS", Callback = function(v) setMode("orbit", v) end })
-	veh:Slider({ Title = "Vehicle Orbit Radius", Min = 5, Max = 150, Default = 20, Increment = 1, Flag = "VehicleOrbitRadiusYS", Callback = function(v) Y.radius = v end })
-	veh:Slider({ Title = "Vehicle Orbit Speed", Min = 1, Max = 120, Default = 20, Increment = 1, Flag = "VehicleOrbitSpeedYS", Callback = function(v) Y.orbitSpeed = v end })
-	Y.ui.spin = veh:Toggle({ Title = "Vehicle Spin", Description = "Your car spins in place", Icon = "refresh", Default = false, Flag = "VehicleSpinYS", Callback = function(v) setMode("spin", v) end })
-	veh:Slider({ Title = "Vehicle Spin Speed", Min = 1, Max = 100, Default = 25, Increment = 1, Flag = "VehicleSpinSpeedYS", Callback = function(v) Y.spinSpeed = v end })
+
+	Y.ui.fly = veh:Toggle({
+		Title = "Vehicle Fly (YS)",
+		Description = "Fly your car with the camera direction (Q/E = down/up on PC)",
+		Icon = "rocket",
+		Default = false,
+		Flag = "VehicleFlyYS",
+		Callback = function(v) setMode("fly", v) end,
+	})
+
+	veh:Slider({
+		Title = "Vehicle Fly Speed",
+		Min = 1,
+		Max = 100,
+		Default = 5,
+		Increment = 1,
+		Flag = "VehicleFlySpeedYS",
+		Callback = function(v) Y.flySpeed = v end,
+	})
+
+	Y.ui.orbit = veh:Toggle({
+		Title = "Vehicle Orbit (YS)",
+		Description = "Car circles you (or the player picked in the Target tab)",
+		Icon = "rocket",
+		Default = false,
+		Flag = "VehicleOrbitYS",
+		Callback = function(v) setMode("orbit", v) end,
+	})
+
+	veh:Slider({
+		Title = "Vehicle Orbit Radius",
+		Min = 5,
+		Max = 150,
+		Default = 20,
+		Increment = 1,
+		Flag = "VehicleOrbitRadiusYS",
+		Callback = function(v) Y.radius = v end,
+	})
+
+	veh:Slider({
+		Title = "Vehicle Orbit Speed",
+		Min = 1,
+		Max = 120,
+		Default = 20,
+		Increment = 1,
+		Flag = "VehicleOrbitSpeedYS",
+		Callback = function(v) Y.orbitSpeed = v end,
+	})
+
+	Y.ui.spin = veh:Toggle({
+		Title = "Vehicle Spin",
+		Description = "Your car spins in place",
+		Icon = "refresh",
+		Default = false,
+		Flag = "VehicleSpinYS",
+		Callback = function(v) setMode("spin", v) end,
+	})
+
+	veh:Slider({
+		Title = "Vehicle Spin Speed",
+		Min = 1,
+		Max = 100,
+		Default = 25,
+		Increment = 1,
+		Flag = "VehicleSpinSpeedYS",
+		Callback = function(v) Y.spinSpeed = v end,
+	})
+
+	Y.ui.fling = veh:Toggle({
+		Title = "Vehicle Fling (YS)",
+		Description = "High-torque spin and directional fling impulse for your vehicle",
+		Icon = "zap",
+		Default = false,
+		Flag = "VehicleFlingYS",
+		Callback = function(v) setMode("fling", v) end,
+	})
+
+	veh:Slider({
+		Title = "Vehicle Fling Power",
+		Min = 500,
+		Max = 15000,
+		Default = 5000,
+		Increment = 250,
+		Flag = "VehicleFlingPowerYS",
+		Callback = function(v) Y.flingPower = v end,
+	})
 end
+				
 veh:Button({ Title = "Bring my car to me", Callback = function()
 	local car, root = myVehicle(), lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
 	if car and root then pcall(function() car:PivotTo(root.CFrame * CFrame.new(0, 3, -9)) end) else notify("Vehicle", "No vehicle or character") end
