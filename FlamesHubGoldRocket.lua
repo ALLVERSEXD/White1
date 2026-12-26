@@ -10321,268 +10321,536 @@ g.Anti_Invisible_Players = function(state)
     end)
 end
 
-g.annoyance_GUI = function()
-    if CoreGui:FindFirstChild("AnnoyGUI") and CoreGui:FindFirstChild("AnnoyGUI"):IsA("ScreenGui") then
-        CoreGui:FindFirstChild("AnnoyGUI").Enabled = true
-        return 
-    end
-    g.AnnoyList = g.AnnoyList or {}
-    g.group_chatting_users = g.group_chatting_users or {}
-    g.Creating_Groups = false
+-- [[ ERROR-GUARDED ANNOY / GROUP SPAM / ROCKET LAUNCHER (g.annoygui) ]] --
+local function safe_run_annoy_module()
+	local g = (getgenv and getgenv()) or _G
+	local G = g
 
-    local ScreenGui = CoreGui:FindFirstChild("AnnoyGUI") or Instance.new("ScreenGui")
-    ScreenGui.Name = "AnnoyGUI"
-    ScreenGui.Parent = CoreGui
-    ScreenGui.ResetOnSpawn = false
+	local Players = Players or game:GetService("Players")
+	local RunService = RunService or game:GetService("RunService")
+	local CoreGui = CoreGui or game:GetService("CoreGui")
+	local LocalPlayer = LocalPlayer or Players.LocalPlayer
+	local gui_parent = parent_gui or (gethui and gethui()) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
 
-    local AnnoyerGUIFrame = Instance.new("Frame")
-    AnnoyerGUIFrame.Size = UDim2.new(0, 300, 0, 400)
-    AnnoyerGUIFrame.Position = UDim2.new(0.05, 0, 0.2, 0)
-    AnnoyerGUIFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
-    AnnoyerGUIFrame.BorderSizePixel = 0
-    AnnoyerGUIFrame.Parent = ScreenGui
-    Instance.new("UICorner", AnnoyerGUIFrame).CornerRadius = UDim.new(0, 12)
+	local function report_err(context, err)
+		local msg = "[" .. tostring(context) .. "] " .. tostring(err)
+		warn(msg)
+		if g.notify and typeof(g.notify) == "function" then
+			pcall(g.notify, "Error", msg, 6)
+		end
+	end
 
-    local TitleBar = Instance.new("Frame")
-    TitleBar.Size = UDim2.new(1, 0, 0, 35)
-    TitleBar.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
-    TitleBar.BorderSizePixel = 0
-    TitleBar.Parent = AnnoyerGUIFrame
-    Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 12)
+	local function step_wait(t)
+		if typeof(fw) == "function" then
+			return fw(t)
+		end
+		return task.wait(t)
+	end
 
-    local Title = Instance.new("TextLabel")
-    Title.Size = UDim2.new(1, -35, 1, 0)
-    Title.Position = UDim2.new(0, 10, 0, 0)
-    Title.Text = "Annoy / Group Spam Menu | Made By: "..tostring(g.Script_Creator).."."
-    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-    Title.BackgroundTransparency = 1
-    Title.TextXAlignment = Enum.TextXAlignment.Left
-    Title.Font = Enum.Font.GothamBold
-    Title.TextScaled = true
-    Title.TextSize = 14
-    Title.Parent = TitleBar
+	g.RocketLauncher_Target = g.RocketLauncher_Target or nil
+	g.RocketLauncher_Enabled = g.RocketLauncher_Enabled or false
+	g.RocketLauncher_Conn = g.RocketLauncher_Conn or nil
+	g.RocketLauncher_Cooldown = g.RocketLauncher_Cooldown or 0.35
 
-    local CloseBtn = Instance.new("TextButton")
-    CloseBtn.Size = UDim2.new(0, 25, 0, 25)
-    CloseBtn.Position = UDim2.new(1, -30, 0.5, -12)
-    CloseBtn.Text = "X"
-    CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-    CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    CloseBtn.Font = Enum.Font.GothamBold
-    CloseBtn.TextScaled = true
-    CloseBtn.TextSize = 14
-    CloseBtn.Parent = TitleBar
-    CloseBtn.MouseButton1Click:Connect(function()
-        ScreenGui.Enabled = false
-        g.easy_click_plr = false
-        g.Creating_Groups = false
-    end)
+	g.findplr = g.findplr or g.FindPlayer or function(query)
+		if not query or tostring(query) == "" then return nil end
+		local q = tostring(query):lower()
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr.Name:lower():find(q, 1, true) or plr.DisplayName:lower():find(q, 1, true) then
+				return plr
+			end
+		end
+		return nil
+	end
 
-    local PlayerList = Instance.new("ScrollingFrame")
-    PlayerList.Size = UDim2.new(1, -10, 1, -45)
-    PlayerList.Position = UDim2.new(0, 5, 0, 40)
-    PlayerList.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
-    PlayerList.BorderSizePixel = 0
-    PlayerList.ScrollBarThickness = 6
-    PlayerList.CanvasSize = UDim2.new(0, 0, 0, 0)
-    PlayerList.Parent = AnnoyerGUIFrame
-    Instance.new("UICorner", PlayerList).CornerRadius = UDim.new(0, 10)
+	local function get_rocket_tool()
+		local char = g.Character or (LocalPlayer and LocalPlayer.Character)
+		local backpack = LocalPlayer and LocalPlayer:FindFirstChildOfClass("Backpack")
+		for _, container in ipairs({ char, backpack }) do
+			if container then
+				for _, item in ipairs(container:GetChildren()) do
+					if item:IsA("Tool") then
+						local n = item.Name:lower()
+						if n:find("rocket") or n:find("launcher") or n:find("rpg") then
+							return item
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
 
-    local UIListLayout = Instance.new("UIListLayout")
-    UIListLayout.Parent = PlayerList
-    UIListLayout.Padding = UDim.new(0, 5)
+	local function fire_rocket_at(target_plr)
+		local my_char = g.Character or (LocalPlayer and LocalPlayer.Character)
+		local my_root = g.HumanoidRootPart or (my_char and my_char:FindFirstChild("HumanoidRootPart"))
+		local t_char = target_plr and target_plr.Character
+		local t_root = t_char and (t_char:FindFirstChild("HumanoidRootPart") or t_char:FindFirstChild("Head"))
+		if not (my_root and t_root) then return end
 
-    Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(1, 0)
-    if g.dragify and typeof(g.dragify) == "function" then g.dragify(AnnoyerGUIFrame) end
-    local function ToggleAnnoy(plr, btn)
-        if g.easy_click_plr and g.easy_click_target == plr.Name then
-            g.easy_click_plr = false
-            if g.Toggling_Annoyance_Loop_Carry_AndCall then
-                pcall(function()
-                    task.cancel(g.Toggling_Annoyance_Loop_Carry_AndCall)
-                    g.Toggling_Annoyance_Loop_Carry_AndCall = nil
-                end)
-            end
-            btn.Text = "Annoy Off"
-            btn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-        else
-            g.easy_click_target = plr.Name
-            g.easy_click_plr = true
-            btn.Text = "Annoy On"
-            btn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
-            g.Toggling_Annoyance_Loop_Carry_AndCall = g.Toggling_Annoyance_Loop_Carry_AndCall or task.spawn(function()
-                while g.easy_click_plr and g.easy_click_target == plr.Name do
-                fw(0)
-                    g.Send("request_carry", plr.Name)
-                    fw(0)
-                    g.Send("request_call", plr.Name)
-                    fw(0)
-                    g.Send("end_call", plr.Name)
-                end
-            end)
-        end
-    end
+		local aim_pos = t_root.Position
+		my_root.CFrame = CFrame.lookAt(my_root.Position, Vector3.new(aim_pos.X, my_root.Position.Y, aim_pos.Z))
 
-    local function ToggleGroupSpam(plr, btn)
-        if table.find(g.group_chatting_users, plr.Name) then
-            table.remove(g.group_chatting_users, table.find(g.group_chatting_users, plr.Name))
-            if g.Always_Creating_TheGroups_Loop_Task then
-                task.cancel(g.Always_Creating_TheGroups_Loop_Task)
-                g.Always_Creating_TheGroups_Loop_Task = nil
-            end
-            btn.Text = "Group Spam Off"
-            btn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-            if #g.group_chatting_users == 0 then
-                g.Creating_Groups = false
-            end
-        else
-            table.insert(g.group_chatting_users, plr.Name)
-            btn.Text = "Group Spam On"
-            btn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
-            g.Creating_Groups = true
-            g.Always_Creating_TheGroups_Loop_Task = g.Always_Creating_TheGroups_Loop_Task or task.spawn(function()
-                while g.Creating_Groups == true do
-                wait(.4)
-                    local userIds = {}
-                    for _, name in ipairs(g.group_chatting_users) do
-                        local success, userId = pcall(function()
-                            return Players:GetUserIdFromNameAsync(name)
-                        end)
-                        if success and userId then
-                            table.insert(userIds, userId)
-                        end
-                    end
+		local tool = get_rocket_tool()
+		if tool then
+			local hum = my_char:FindFirstChildOfClass("Humanoid")
+			if hum and tool.Parent ~= my_char then
+				pcall(function() hum:EquipTool(tool) end)
+			end
+			pcall(function()
+				if tool.Activate then tool:Activate() end
+			end)
+		end
 
-                    if #userIds == 1 then
-                        local others = {}
-                        for _, other in ipairs(Players:GetPlayers()) do
-                            if other.Name ~= g.group_chatting_users[1] and other ~= LocalPlayer then
-                                table.insert(others, other)
-                            end
-                        end
+		if g.Send and typeof(g.Send) == "function" then
+			local ok, err = pcall(function()
+				g.Send("fire_rocket", aim_pos, t_root)
+			end)
+			if not ok then report_err("Rocket Send", err) end
+		end
+	end
 
-                        for i = #others, 2, -1 do
-                            local j = math.random(i)
-                            others[i], others[j] = others[j], others[i]
-                        end
+	g.set_rocket_launcher_target = function(query)
+		local target = (typeof(query) == "Instance" and query:IsA("Player")) and query or g.findplr(query)
+		if not target or not target.Parent or target == LocalPlayer then
+			g.RocketLauncher_Target = nil
+			report_err("Rocket Target", "Target not found.")
+			return nil
+		end
+		g.RocketLauncher_Target = target
+		if g.notify then
+			pcall(g.notify, "Success", "Rocket target: " .. target.DisplayName .. " (@" .. target.Name .. ")", 4)
+		end
+		return target
+	end
 
-                        for i = 1, math.min(3, #others) do
-                            table.insert(userIds, others[i].UserId)
-                        end
-                    end
+	g.toggle_rocket_launcher = function(state, query)
+		if query and tostring(query) ~= "" then
+			g.set_rocket_launcher_target(query)
+		end
 
-                    if #userIds > 0 then
-                        g.Get("new_group", userIds)
-                    end
-                end
-            end)
-        end
-    end
+		if state == false then
+			g.RocketLauncher_Enabled = false
+			if g.RocketLauncher_Conn then
+				g.RocketLauncher_Conn:Disconnect()
+				g.RocketLauncher_Conn = nil
+			end
+			if FlamesLibrary and FlamesLibrary.disconnect then
+				pcall(function() FlamesLibrary.disconnect("rocket_launcher_loop") end)
+			end
+			return
+		end
 
-    local function createPlayerEntry(plr)
-        if plr == LocalPlayer then return end
-        local Container = Instance.new("Frame")
-        Container.Size = UDim2.new(1, -5, 0, 110)
-        Container.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
-        Container.BorderSizePixel = 0
-        Container.Parent = PlayerList
-        Instance.new("UICorner", Container).CornerRadius = UDim.new(0, 8)
+		local target = g.RocketLauncher_Target
+		if not target or not target.Parent or target == LocalPlayer then
+			g.RocketLauncher_Enabled = false
+			report_err("Rocket Toggle", "Target not found.")
+			return
+		end
 
-        local NameLabel = Instance.new("TextLabel")
-        NameLabel.Size = UDim2.new(1, -10, 0, 20)
-        NameLabel.Position = UDim2.new(0, 5, 0, 5)
-        NameLabel.Text = "DisplayName: " .. plr.DisplayName
-        NameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-        NameLabel.BackgroundTransparency = 1
-        NameLabel.TextXAlignment = Enum.TextXAlignment.Left
-        NameLabel.Font = Enum.Font.Gotham
-        NameLabel.TextSize = 13
-        NameLabel.Parent = Container
+		g.RocketLauncher_Enabled = true
+		if g.RocketLauncher_Conn then
+			g.RocketLauncher_Conn:Disconnect()
+			g.RocketLauncher_Conn = nil
+		end
 
-        local UserLabel = Instance.new("TextLabel")
-        UserLabel.Size = UDim2.new(1, -10, 0, 20)
-        UserLabel.Position = UDim2.new(0, 5, 0, 25)
-        UserLabel.Text = "Username: " .. plr.Name
-        UserLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
-        UserLabel.BackgroundTransparency = 1
-        UserLabel.TextXAlignment = Enum.TextXAlignment.Left
-        UserLabel.Font = Enum.Font.Gotham
-        UserLabel.TextSize = 12
-        UserLabel.Parent = Container
+		local last_shot = 0
+		local conn = RunService.Heartbeat:Connect(function()
+			if not g.RocketLauncher_Enabled then return end
+			local current_target = g.RocketLauncher_Target
+			if not current_target or not current_target.Parent or current_target == LocalPlayer then
+				g.toggle_rocket_launcher(false)
+				return
+			end
+			if os.clock() - last_shot >= (g.RocketLauncher_Cooldown or 0.35) then
+				last_shot = os.clock()
+				local ok, err = pcall(fire_rocket_at, current_target)
+				if not ok then report_err("Rocket Loop", err) end
+			end
+		end)
 
-        local IdLabel = Instance.new("TextLabel")
-        IdLabel.Size = UDim2.new(1, -10, 0, 20)
-        IdLabel.Position = UDim2.new(0, 5, 0, 45)
-        IdLabel.Text = "UserId: " .. tostring(plr.UserId)
-        IdLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
-        IdLabel.BackgroundTransparency = 1
-        IdLabel.TextXAlignment = Enum.TextXAlignment.Left
-        IdLabel.Font = Enum.Font.Gotham
-        IdLabel.TextSize = 12
-        IdLabel.Parent = Container
+		g.RocketLauncher_Conn = conn
+		if FlamesLibrary and FlamesLibrary.connect then
+			pcall(function() FlamesLibrary.connect("rocket_launcher_loop", conn) end)
+		end
+	end
 
-        local AnnoyButton = Instance.new("TextButton")
-        AnnoyButton.Size = UDim2.new(0, 110, 0, 20)
-        AnnoyButton.Position = UDim2.new(0, 10, 0, 70)
-        AnnoyButton.Text = "Annoy Off"
-        AnnoyButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-        AnnoyButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-        AnnoyButton.Font = Enum.Font.GothamBold
-        AnnoyButton.TextScaled = true
-        AnnoyButton.TextSize = 13
-        AnnoyButton.Parent = Container
-        AnnoyButton.MouseButton1Click:Connect(function()
-            ToggleAnnoy(plr, AnnoyButton)
-        end)
+	local user_id_cache = {}
+	local function get_cached_user_id(name)
+		if user_id_cache[name] then return user_id_cache[name] end
+		local ok, uid = pcall(function()
+			return Players:GetUserIdFromNameAsync(name)
+		end)
+		if ok and uid then
+			user_id_cache[name] = uid
+			return uid
+		end
+		return nil
+	end
 
-        local GroupButton = Instance.new("TextButton")
-        GroupButton.Size = UDim2.new(0, 110, 0, 20)
-        GroupButton.Position = UDim2.new(0, 140, 0, 70)
-        GroupButton.Text = "Group Spam Off"
-        GroupButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-        GroupButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-        GroupButton.Font = Enum.Font.GothamBold
-        GroupButton.TextScaled = true
-        GroupButton.TextSize = 13
-        GroupButton.Parent = Container
-        Instance.new("UICorner", GroupButton).CornerRadius = UDim.new(0, 6)
-        GroupButton.MouseButton1Click:Connect(function()
-            ToggleGroupSpam(plr, GroupButton)
-        end)
+	g.annoygui = function()
+		local ok, err = pcall(function()
+			local existing = gui_parent:FindFirstChild("AnnoyGUI")
+			if existing and existing:IsA("ScreenGui") then
+				existing.Enabled = true
+				return
+			end
 
-        Instance.new("UICorner", AnnoyButton).CornerRadius = UDim.new(0, 6)
-        Instance.new("UICorner", GroupButton).CornerRadius = UDim.new(0, 6)
-        if g.easy_click_plr and g.easy_click_target == plr.Name then
-            AnnoyButton.Text = "Annoy On"
-            AnnoyButton.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
-        end
+			g.AnnoyList = g.AnnoyList or {}
+			g.group_chatting_users = g.group_chatting_users or {}
+			g.Creating_Groups = false
 
-        if table.find(g.group_chatting_users, plr.Name) then
-            GroupButton.Text = "Group Spam On"
-            GroupButton.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
-        end
+			local ScreenGui = Instance.new("ScreenGui")
+			ScreenGui.Name = "AnnoyGUI"
+			ScreenGui.ResetOnSpawn = false
+			ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+			ScreenGui.Parent = gui_parent
 
-        PlayerList.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
-    end
+			local FrameMain = Instance.new("Frame")
+			FrameMain.Size = UDim2.new(0, 310, 0, 470)
+			FrameMain.Position = UDim2.new(0.05, 0, 0.2, 0)
+			FrameMain.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+			FrameMain.BorderSizePixel = 0
+			FrameMain.Parent = ScreenGui
+			Instance.new("UICorner", FrameMain).CornerRadius = UDim.new(0, 12)
 
-    local function refresh_player_list()
-        for _, child in ipairs(PlayerList:GetChildren()) do
-            if child:IsA("Frame") then
-                child:Destroy()
-            end
-        end
-        for _, plr in ipairs(Players:GetPlayers()) do
-            createPlayerEntry(plr)
-        end
-    end
+			local TitleBar = Instance.new("Frame")
+			TitleBar.Size = UDim2.new(1, 0, 0, 35)
+			TitleBar.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+			TitleBar.BorderSizePixel = 0
+			TitleBar.Parent = FrameMain
+			Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 12)
 
-    if not g.RefreshPlayer_ListAdded_Conn then
-        g.RefreshPlayer_ListAdded_Conn = true
-        Players.PlayerAdded:Connect(refresh_player_list)
-        Players.PlayerRemoving:Connect(refresh_player_list)
-    end
+			local Title = Instance.new("TextLabel")
+			Title.Size = UDim2.new(1, -35, 1, 0)
+			Title.Position = UDim2.new(0, 10, 0, 0)
+			Title.BackgroundTransparency = 1
+			Title.Text = "Annoy | Group Spam | Rocket"
+			Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+			Title.TextXAlignment = Enum.TextXAlignment.Left
+			Title.Font = Enum.Font.GothamBold
+			Title.TextScaled = true
+			Title.Parent = TitleBar
 
-    refresh_player_list()
+			local CloseBtn = Instance.new("TextButton")
+			CloseBtn.Size = UDim2.new(0, 25, 0, 25)
+			CloseBtn.Position = UDim2.new(1, -30, 0.5, -12)
+			CloseBtn.Text = "X"
+			CloseBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+			CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			CloseBtn.Font = Enum.Font.GothamBold
+			CloseBtn.TextScaled = true
+			CloseBtn.Parent = TitleBar
+			Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(1, 0)
+
+			local RocketBar = Instance.new("Frame")
+			RocketBar.Size = UDim2.new(1, -10, 0, 66)
+			RocketBar.Position = UDim2.new(0, 5, 0, 40)
+			RocketBar.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+			RocketBar.BorderSizePixel = 0
+			RocketBar.Parent = FrameMain
+			Instance.new("UICorner", RocketBar).CornerRadius = UDim.new(0, 8)
+
+			local RocketBox = Instance.new("TextBox")
+			RocketBox.Size = UDim2.new(1, -86, 0, 24)
+			RocketBox.Position = UDim2.new(0, 6, 0, 6)
+			RocketBox.PlaceholderText = "Rocket target (user/display)"
+			RocketBox.Text = ""
+			RocketBox.ClearTextOnFocus = false
+			RocketBox.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+			RocketBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+			RocketBox.Font = Enum.Font.Gotham
+			RocketBox.TextSize = 12
+			RocketBox.Parent = RocketBar
+			Instance.new("UICorner", RocketBox).CornerRadius = UDim.new(0, 6)
+
+			local SetRocketBtn = Instance.new("TextButton")
+			SetRocketBtn.Size = UDim2.new(0, 70, 0, 24)
+			SetRocketBtn.Position = UDim2.new(1, -76, 0, 6)
+			SetRocketBtn.Text = "Set"
+			SetRocketBtn.BackgroundColor3 = Color3.fromRGB(70, 120, 200)
+			SetRocketBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			SetRocketBtn.Font = Enum.Font.GothamBold
+			SetRocketBtn.TextSize = 12
+			SetRocketBtn.Parent = RocketBar
+			Instance.new("UICorner", SetRocketBtn).CornerRadius = UDim.new(0, 6)
+
+			local RocketToggleBtn = Instance.new("TextButton")
+			RocketToggleBtn.Size = UDim2.new(1, -12, 0, 24)
+			RocketToggleBtn.Position = UDim2.new(0, 6, 0, 36)
+			RocketToggleBtn.Text = "ROCKET LAUNCHER: OFF"
+			RocketToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+			RocketToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+			RocketToggleBtn.Font = Enum.Font.GothamBold
+			RocketToggleBtn.TextSize = 12
+			RocketToggleBtn.Parent = RocketBar
+			Instance.new("UICorner", RocketToggleBtn).CornerRadius = UDim.new(0, 6)
+
+			local function sync_rocket_ui()
+				if g.RocketLauncher_Enabled then
+					RocketToggleBtn.Text = "ROCKET LAUNCHER: ON"
+					RocketToggleBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+				else
+					RocketToggleBtn.Text = "ROCKET LAUNCHER: OFF"
+					RocketToggleBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+				end
+				if g.RocketLauncher_Target and g.RocketLauncher_Target.Parent then
+					RocketBox.Text = g.RocketLauncher_Target.Name
+				end
+			end
+
+			SetRocketBtn.MouseButton1Click:Connect(function()
+				g.set_rocket_launcher_target(RocketBox.Text)
+				sync_rocket_ui()
+			end)
+
+			RocketToggleBtn.MouseButton1Click:Connect(function()
+				g.toggle_rocket_launcher(not g.RocketLauncher_Enabled, RocketBox.Text)
+				sync_rocket_ui()
+			end)
+
+			CloseBtn.MouseButton1Click:Connect(function()
+				ScreenGui.Enabled = false
+				g.easy_click_plr = false
+				g.Creating_Groups = false
+				g.toggle_rocket_launcher(false)
+				sync_rocket_ui()
+				if g.Always_Creating_TheGroups_Loop_Task then
+					pcall(function() task.cancel(g.Always_Creating_TheGroups_Loop_Task) end)
+					g.Always_Creating_TheGroups_Loop_Task = nil
+				end
+			end)
+
+			local PlayerList = Instance.new("ScrollingFrame")
+			PlayerList.Size = UDim2.new(1, -10, 1, -118)
+			PlayerList.Position = UDim2.new(0, 5, 0, 112)
+			PlayerList.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+			PlayerList.BorderSizePixel = 0
+			PlayerList.ScrollBarThickness = 6
+			PlayerList.CanvasSize = UDim2.new(0, 0, 0, 0)
+			PlayerList.Parent = FrameMain
+			Instance.new("UICorner", PlayerList).CornerRadius = UDim.new(0, 10)
+
+			local UIListLayout = Instance.new("UIListLayout")
+			UIListLayout.Padding = UDim.new(0, 5)
+			UIListLayout.Parent = PlayerList
+
+			if g.dragify and typeof(g.dragify) == "function" then
+				pcall(g.dragify, FrameMain)
+			end
+
+			local function toggle_annoy(plr, btn)
+				if g.easy_click_plr and g.easy_click_target == plr.Name then
+					g.easy_click_plr = false
+					if g.Toggling_Annoyance_Loop_Carry_AndCall then
+						pcall(function() task.cancel(g.Toggling_Annoyance_Loop_Carry_AndCall) end)
+						g.Toggling_Annoyance_Loop_Carry_AndCall = nil
+					end
+					btn.Text = "Annoy Off"
+					btn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+				else
+					g.easy_click_target = plr.Name
+					g.easy_click_plr = true
+					btn.Text = "Annoy On"
+					btn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+					g.Toggling_Annoyance_Loop_Carry_AndCall = g.Toggling_Annoyance_Loop_Carry_AndCall or task.spawn(function()
+						while g.easy_click_plr and g.easy_click_target == plr.Name do
+							step_wait(0)
+							if g.Send then
+								local ok_s, err_s = pcall(function()
+									g.Send("request_carry", plr.Name)
+									g.Send("request_call", plr.Name)
+									g.Send("end_call", plr.Name)
+								end)
+								if not ok_s then report_err("Annoy Send", err_s) end
+							end
+						end
+						g.Toggling_Annoyance_Loop_Carry_AndCall = nil
+					end)
+				end
+			end
+
+			local function toggle_group_spam(plr, btn)
+				local idx = table.find(g.group_chatting_users, plr.Name)
+				if idx then
+					table.remove(g.group_chatting_users, idx)
+					btn.Text = "Group Spam Off"
+					btn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+					if #g.group_chatting_users == 0 then
+						g.Creating_Groups = false
+						if g.Always_Creating_TheGroups_Loop_Task then
+							pcall(function() task.cancel(g.Always_Creating_TheGroups_Loop_Task) end)
+							g.Always_Creating_TheGroups_Loop_Task = nil
+						end
+					end
+				else
+					table.insert(g.group_chatting_users, plr.Name)
+					btn.Text = "Group Spam On"
+					btn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+					g.Creating_Groups = true
+					g.Always_Creating_TheGroups_Loop_Task = g.Always_Creating_TheGroups_Loop_Task or task.spawn(function()
+						while g.Creating_Groups and #g.group_chatting_users > 0 do
+							step_wait(0.4)
+							local user_ids = {}
+							for _, name in ipairs(g.group_chatting_users) do
+								local uid = get_cached_user_id(name)
+								if uid then table.insert(user_ids, uid) end
+							end
+							if #user_ids == 1 then
+								local others = {}
+								for _, other in ipairs(Players:GetPlayers()) do
+									if other.Name ~= g.group_chatting_users[1] and other ~= LocalPlayer then
+										table.insert(others, other)
+									end
+								end
+								for i = #others, 2, -1 do
+									local j = math.random(i)
+									others[i], others[j] = others[j], others[i]
+								end
+								for i = 1, math.min(3, #others) do
+									table.insert(user_ids, others[i].UserId)
+								end
+							end
+							if #user_ids > 0 and g.Get then
+								local ok_g, err_g = pcall(function() g.Get("new_group", user_ids) end)
+								if not ok_g then report_err("Group Spam", err_g) end
+							end
+						end
+						g.Always_Creating_TheGroups_Loop_Task = nil
+					end)
+				end
+			end
+
+			local function create_player_entry(plr)
+				if plr == LocalPlayer then return end
+
+				local Container = Instance.new("Frame")
+				Container.Size = UDim2.new(1, -5, 0, 112)
+				Container.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+				Container.BorderSizePixel = 0
+				Container.Parent = PlayerList
+				Instance.new("UICorner", Container).CornerRadius = UDim.new(0, 8)
+
+				local NameLabel = Instance.new("TextLabel")
+				NameLabel.Size = UDim2.new(1, -10, 0, 20)
+				NameLabel.Position = UDim2.new(0, 5, 0, 4)
+				NameLabel.BackgroundTransparency = 1
+				NameLabel.Text = "DisplayName: " .. plr.DisplayName
+				NameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+				NameLabel.TextXAlignment = Enum.TextXAlignment.Left
+				NameLabel.Font = Enum.Font.Gotham
+				NameLabel.TextSize = 13
+				NameLabel.Parent = Container
+
+				local UserLabel = Instance.new("TextLabel")
+				UserLabel.Size = UDim2.new(1, -10, 0, 18)
+				UserLabel.Position = UDim2.new(0, 5, 0, 24)
+				UserLabel.BackgroundTransparency = 1
+				UserLabel.Text = "Username: " .. plr.Name
+				UserLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+				UserLabel.TextXAlignment = Enum.TextXAlignment.Left
+				UserLabel.Font = Enum.Font.Gotham
+				UserLabel.TextSize = 12
+				UserLabel.Parent = Container
+
+				local IdLabel = Instance.new("TextLabel")
+				IdLabel.Size = UDim2.new(1, -10, 0, 18)
+				IdLabel.Position = UDim2.new(0, 5, 0, 42)
+				IdLabel.BackgroundTransparency = 1
+				IdLabel.Text = "UserId: " .. tostring(plr.UserId)
+				IdLabel.TextColor3 = Color3.fromRGB(180, 180, 180)
+				IdLabel.TextXAlignment = Enum.TextXAlignment.Left
+				IdLabel.Font = Enum.Font.Gotham
+				IdLabel.TextSize = 12
+				IdLabel.Parent = Container
+
+				local AnnoyBtn = Instance.new("TextButton")
+				AnnoyBtn.Size = UDim2.new(0, 92, 0, 24)
+				AnnoyBtn.Position = UDim2.new(0, 6, 0, 72)
+				AnnoyBtn.Text = "Annoy Off"
+				AnnoyBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+				AnnoyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				AnnoyBtn.Font = Enum.Font.GothamBold
+				AnnoyBtn.TextSize = 11
+				AnnoyBtn.Parent = Container
+				Instance.new("UICorner", AnnoyBtn).CornerRadius = UDim.new(0, 6)
+				AnnoyBtn.MouseButton1Click:Connect(function()
+					toggle_annoy(plr, AnnoyBtn)
+				end)
+
+				local GroupBtn = Instance.new("TextButton")
+				GroupBtn.Size = UDim2.new(0, 102, 0, 24)
+				GroupBtn.Position = UDim2.new(0, 102, 0, 72)
+				GroupBtn.Text = "Group Spam Off"
+				GroupBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+				GroupBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				GroupBtn.Font = Enum.Font.GothamBold
+				GroupBtn.TextSize = 11
+				GroupBtn.Parent = Container
+				Instance.new("UICorner", GroupBtn).CornerRadius = UDim.new(0, 6)
+				GroupBtn.MouseButton1Click:Connect(function()
+					toggle_group_spam(plr, GroupBtn)
+				end)
+
+				local RocketBtn = Instance.new("TextButton")
+				RocketBtn.Size = UDim2.new(0, 82, 0, 24)
+				RocketBtn.Position = UDim2.new(0, 208, 0, 72)
+				RocketBtn.Text = "Rocket"
+				RocketBtn.BackgroundColor3 = Color3.fromRGB(70, 120, 200)
+				RocketBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+				RocketBtn.Font = Enum.Font.GothamBold
+				RocketBtn.TextSize = 11
+				RocketBtn.Parent = Container
+				Instance.new("UICorner", RocketBtn).CornerRadius = UDim.new(0, 6)
+				RocketBtn.MouseButton1Click:Connect(function()
+					g.set_rocket_launcher_target(plr)
+					g.toggle_rocket_launcher(true, plr.Name)
+					sync_rocket_ui()
+				end)
+
+				if g.easy_click_plr and g.easy_click_target == plr.Name then
+					AnnoyBtn.Text = "Annoy On"
+					AnnoyBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+				end
+				if table.find(g.group_chatting_users, plr.Name) then
+					GroupBtn.Text = "Group Spam On"
+					GroupBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 100)
+				end
+			end
+
+			local function refresh_player_list()
+				for _, child in ipairs(PlayerList:GetChildren()) do
+					if child:IsA("Frame") then child:Destroy() end
+				end
+				for _, plr in ipairs(Players:GetPlayers()) do
+					create_player_entry(plr)
+				end
+				task.defer(function()
+					PlayerList.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
+				end)
+			end
+
+			if not g.RefreshPlayer_ListAdded_Conn then
+				g.RefreshPlayer_ListAdded_Conn = true
+				Players.PlayerAdded:Connect(refresh_player_list)
+				Players.PlayerRemoving:Connect(refresh_player_list)
+			end
+
+			refresh_player_list()
+			sync_rocket_ui()
+		end)
+		if not ok then
+			report_err("annoygui", err)
+		end
+	end
+
+	G.annoygui = g.annoygui
+	g.annoygui()
+end
+
+local ok_init, err_init = pcall(safe_run_annoy_module)
+if not ok_init then
+	warn("[AnnoyGUI Init Error] " .. tostring(err_init))
 end
 
 local Hum = g.Humanoid or g.Character and g.Character:FindFirstChildOfClass("Humanoid") or g.get_human(LocalPlayer or Players.LocalPlayer, Players.RespawnTime + 0.5)
